@@ -6,7 +6,7 @@ repo="$home/repo"
 command -v git >/dev/null
 command -v caddy >/dev/null
 id poslanie-deploy >/dev/null
-[[ -d "$repo/.git" && -f "$home/.ssh/github_preview" && -f "$home/.ssh/known_hosts" ]]
+[[ -d "$repo/.git" ]]
 # Do not replace an unrelated Caddy configuration.
 if [[ -f /etc/caddy/Caddyfile ]] && grep -qvE '^([[:space:]]*#.*|[[:space:]]*)$' /etc/caddy/Caddyfile && ! grep -Fxq '# POSLANIE preview' /etc/caddy/Caddyfile; then
  echo 'Caddyfile contains another configuration; keep it and configure the preview manually.'; exit 1
