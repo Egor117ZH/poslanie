@@ -1,7 +1,7 @@
 import { TEMPLATES, normalizeDraft, encodeGift, decodeGift } from './gift.mjs';
 const $=id=>document.getElementById(id);
 const sections=['landing','builder','preview'];
-let draft=null,photos=[],music=null,received=false,photoIndex=0;
+let draft=null,photos=[],music=null,receivedGift=null,photoIndex=0;
 function text(tag,value,className=''){
  const e=document.createElement(tag);e.textContent=value;if(className)e.className=className;return e;
 }
@@ -20,14 +20,9 @@ function show(section,scroll=true){
 function step(n){
  for(let i=1;i<=3;i++)$('s'+i).classList.toggle('active',i===n);
 }
-function clearMedia(){
- for(const p of photos)URL.revokeObjectURL(p.url);photos=[];
- if(music)URL.revokeObjectURL(music.url);music=null;
- updateMedia();
-}
 function home(){
  if(location.hash)history.replaceState(null,'',location.pathname+location.search);
- received=false;
+ receivedGift=null;
  $('gift-stage').replaceChildren();show('landing');
 }
 function navigateAnchor(hash){
@@ -35,7 +30,6 @@ function navigateAnchor(hash){
  requestAnimationFrame(()=>document.querySelector(hash)?.scrollIntoView());
 }
 function choose(){
- received=false;
  if(location.hash)history.replaceState(null,'',location.pathname+location.search);
  $('editor-title').textContent='Создай своё послание';
  $('editor-subtitle').textContent='Выбери настроение подарка.';
@@ -50,7 +44,6 @@ function select(template){
   if(!draft.message||draft.message===TEMPLATES[prev].defaultMessage)draft.message=TEMPLATES[template].defaultMessage;
   draft.template=template;
  }
- received=false;
  $('recipient').value=draft.recipient;$('sender').value=draft.sender;$('message').value=draft.message;
  $('editor-title').textContent=TEMPLATES[template].name;$('editor-subtitle').textContent=TEMPLATES[template].intro;
  $('choose').hidden=true;$('edit').hidden=false;step(2);show('builder');renderLive();
@@ -97,15 +90,16 @@ $('music').addEventListener('change',e=>{
  }
  if(music)URL.revokeObjectURL(music.url);music={name:file.name,url:URL.createObjectURL(file)};updateMedia();$('file-status').textContent='';
 });
-function openPreview(isReceived=false){
- received=isReceived;photoIndex=0;show('preview');
+function openPreview(gift=null){
+ receivedGift=gift;photoIndex=0;show('preview');
+ const received=receivedGift!==null;
  $('back-edit').hidden=received;$('received-home').hidden=!received;
  $('preview-tag').textContent=received?'Послание для тебя':'Предпросмотр';
  $('share-controls').hidden=received;$('share-box').hidden=true;
  renderCover();
 }
 function renderCover(){
- const d=normalizeDraft(draft);if(!d)return;
+ const d=receivedGift??normalizeDraft(draft);if(!d)return;
  const t=TEMPLATES[d.template],stage=$('gift-stage');stage.className='gift-stage theme-'+d.template;
  const cover=document.createElement('div');cover.className='gift-cover';
  const inner=document.createElement('div');inner.className='gift-cover-inner';
@@ -113,12 +107,12 @@ function renderCover(){
  cover.append(inner);stage.replaceChildren(cover);
 }
 function renderReveal(){
- const d=normalizeDraft(draft);if(!d)return;
+ const d=receivedGift??normalizeDraft(draft);if(!d)return;
  const t=TEMPLATES[d.template],reveal=document.createElement('div');reveal.className='gift-reveal';
  reveal.append(text('h2',t.title));
  if(d.recipient)reveal.append(text('p',d.recipient));
  const photo=document.createElement('div');photo.className='photo-wrap';
- const gallery=received?[]:photos;
+ const gallery=receivedGift?[]:photos;
  const paint=()=>photo.replaceChildren(artwork(d.template,gallery[photoIndex]?.url));
  paint();reveal.append(photo);
  if(gallery.length>1){
@@ -131,7 +125,7 @@ function renderReveal(){
  }
  reveal.append(text('p',d.message||t.defaultMessage,'gift-message'));
  if(d.sender)reveal.append(text('p','С теплом, '+d.sender,'gift-from'));
- if(!received&&music){const audio=document.createElement('audio');audio.controls=true;audio.src=music.url;audio.preload='metadata';reveal.append(audio);}
+ if(!receivedGift&&music){const audio=document.createElement('audio');audio.controls=true;audio.src=music.url;audio.preload='metadata';reveal.append(audio);}
  $('gift-stage').replaceChildren(reveal);
 }
 function openShare(){
@@ -161,7 +155,7 @@ function route(){
  if(location.hash.startsWith('#gift=')){
   const decoded=decodeGift(location.hash.slice(6));
   if(!decoded){home();$('route-status').textContent='Демо-ссылка недействительна.';return;}
-  clearMedia();draft=decoded;openPreview(true);
+  openPreview(decoded);
  }else if(['#templates','#how'].includes(location.hash)){navigateAnchor(location.hash);}
  else home();
 }

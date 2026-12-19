@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>POSLANIE — подарок, созданный для близкого</title>
-<meta name="description" content="Создай персональный цифровой подарок с фотографиями, музыкой и тёплыми словами.">
+<meta name="description" content="Создай интерактивный подарок. Добавь фото и музыку в предпросмотр и поделись текстовой демо-ссылкой.">
 <meta name="theme-color" content="#10111d">
 <link rel="stylesheet" href="styles.css">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
@@ -15,7 +15,7 @@
 <section id="landing">
 <div class="hero wrap">
  <div class="hero-copy"><h1>Подарок, созданный <em>для близкого</em></h1>
- <p>Создай персональный цифровой подарок с фотографиями, музыкой и тёплыми словами. Отправь его по ссылке.</p>
+ <p>Создай подарок с тёплыми словами. Добавь фото и музыку в предпросмотр, а текст отправь по демо-ссылке.</p>
  <button class="primary" id="start">Создать подарок <span aria-hidden="true">→</span></button></div>
  <div class="hero-art" aria-label="Три интерактивных подарка">
   <button class="hero-gift love" data-open="love" aria-label="Посмотреть романтический подарок"><span class="hero-card-title">Для тебя <span>♡</span></span><span class="picture tile love-image"></span><span class="hero-sign">Наши моменты</span><span class="heart">♡</span></button>
@@ -30,7 +30,7 @@
 <button class="occasion-card birthday" data-open="birthday"><span class="occasion-art tile present-image"></span><span class="occasion-info"><strong>День<br>рождения</strong><span>Создать подарок →</span></span></button>
 </div>
 </section>
-<section class="how wrap" id="how"><h2>Три шага до улыбки</h2><div class="how-grid"><div><span class="step-icon">✧</span><h3>Выбери шаблон</h3><p>Найди настроение, которое подходит вашему моменту.</p></div><div><span class="step-icon">♡</span><h3>Добавь своё</h3><p>Фотографии, любимые слова и музыка сделают его особенным.</p></div><div><span class="step-icon">↗</span><h3>Подари эмоции</h3><p>Посмотри, как подарок откроется у близкого человека.</p></div></div></section>
+<section class="how wrap" id="how"><h2>Три шага до улыбки</h2><div class="how-grid"><div><span class="step-icon">✧</span><h3>Выбери шаблон</h3><p>Найди настроение, которое подходит вашему моменту.</p></div><div><span class="step-icon">♡</span><h3>Добавь своё</h3><p>Напиши послание и добавь фото и музыку для предпросмотра.</p></div><div><span class="step-icon">↗</span><h3>Подари эмоции</h3><p>Отправь текстовую демо-ссылку, чтобы близкий открыл подарок.</p></div></div></section>
 </section>
 <section id="builder" class="wrap workspace" hidden>
  <button class="back" data-home>← На главную</button>
@@ -62,7 +62,7 @@
  <div class="preview-toolbar"><button class="back" id="back-edit">← Редактировать</button><button class="back" id="received-home" data-home hidden>← POSLANIE</button><span id="preview-tag">Предпросмотр</span></div>
  <div id="gift-stage" class="gift-stage"></div>
  <div id="share-controls" class="share-controls"><button class="secondary" id="replay">Повторить открытие</button><button class="primary" id="share">Демо-ссылка <span>↗</span></button></div>
- <div id="share-box" class="share-box" hidden><label for="share-url">Текстовая демо-ссылка</label><div><input id="share-url" readonly><button class="secondary" id="copy">Копировать</button></div><p class="note">Ссылка содержит сам текст (не является приватной) и не передаёт фотографии или музыку. Используй только вымышленные данные. Полная публикация и оплата появятся с подключением хранилища.</p><p id="copy-status" role="status" class="note"></p></div>
+ <div id="share-box" class="share-box" hidden><label for="share-url">Текстовая демо-ссылка</label><div><input id="share-url" readonly><button class="secondary" id="copy">Копировать</button></div><p class="note">Любой, у кого есть ссылка, увидит текст и имена. Фото и музыка остаются в предпросмотре. Используй вымышленные данные.</p><p id="copy-status" role="status" class="note"></p></div>
 </section>
 <p id="route-status" class="wrap note" role="status"></p>
 </main>
