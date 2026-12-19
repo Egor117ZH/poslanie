@@ -1,0 +1,34 @@
+import {createRequire} from 'node:module'; const {chromium}=createRequire(import.meta.url)('playwright');
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+const server=spawn('python',['-m','http.server','8019','--bind','127.0.0.1','-d','site'],{stdio:'ignore'});
+await new Promise(r=>setTimeout(r,500));
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || undefined,headless:true,args:['--no-sandbox']});
+try {
+ const page=await browser.newPage({viewport:{width:1440,height:1000}});
+ page.on('pageerror',err=>{throw err});
+ await page.goto('http://127.0.0.1:8019');
+ await page.getByRole('heading',{name:'Подарок, созданный для близкого'}).waitFor({timeout:3000});
+ await page.getByRole('button',{name:'Создать подарок'}).click();
+ await page.locator('[data-select="winter"]').click();
+ await page.locator('#recipient').fill('Маша');
+ await page.locator('#sender').fill('Егор');
+ await page.locator('#message').fill('Счастья и тепла!');
+ await page.getByRole('button',{name:'Предпросмотр'}).click();
+ await page.getByRole('button',{name:'Открыть подарок'}).click();
+ await page.getByText('Счастья и тепла!',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Демо-ссылка'}).click();
+ const url=await page.locator('#share-url').inputValue();
+ const other=await browser.newPage();
+ await other.goto(url);
+ await other.getByRole('button',{name:'Открыть подарок'}).click();
+ await other.getByText('Счастья и тепла!',{exact:true}).waitFor();
+ await page.goto('http://127.0.0.1:8019');
+ await page.screenshot({path:'/tmp/poslanie-desktop.png',fullPage:true});
+ await page.setViewportSize({width:390,height:844});
+ await page.screenshot({path:'/tmp/poslanie-mobile.png',fullPage:true});
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await page.goto('http://127.0.0.1:8019/#gift=bad!');
+ await page.getByText('Демо-ссылка недействительна.').waitFor();
+ console.log('PASS: desktop, editor, interactive gift, demo share, mobile width and malformed link');
+} finally {await browser.close();server.kill();}

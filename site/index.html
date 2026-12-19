@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>POSLANIE — подарок, созданный для близкого</title>
+<meta name="description" content="Создай персональный цифровой подарок с фотографиями, музыкой и тёплыми словами.">
+<meta name="theme-color" content="#10111d">
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<script type="module" src="app.mjs"></script>
+</head>
+<body>
+<header class="header wrap"><a class="brand" href="#" aria-label="POSLANIE, главная">POSLANIE<span>.</span></a><nav aria-label="Главная навигация"><a href="#templates">Шаблоны</a><a href="#how">Как это работает</a></nav></header>
+<main>
+<section id="landing">
+<div class="hero wrap">
+ <div class="hero-copy"><h1>Подарок, созданный <em>для близкого</em></h1>
+ <p>Создай персональный цифровой подарок с фотографиями, музыкой и тёплыми словами. Отправь его по ссылке.</p>
+ <button class="primary" id="start">Создать подарок <span aria-hidden="true">→</span></button></div>
+ <div class="hero-art" aria-label="Три интерактивных подарка">
+  <button class="hero-gift love" data-open="love" aria-label="Посмотреть романтический подарок"><span class="hero-card-title">Для тебя <span>♡</span></span><span class="picture tile love-image"></span><span class="hero-sign">Наши моменты</span><span class="heart">♡</span></button>
+  <button class="hero-gift winter" data-open="winter" aria-label="Посмотреть новогодний подарок"><span class="hero-card-title">С Новым<br>годом!</span><span class="picture tile winter-image"></span><span class="hero-sign">Маленькое волшебство</span><span class="heart">✧</span></button>
+  <button class="hero-gift birthday" data-open="birthday" aria-label="Посмотреть подарок на день рождения"><span class="hero-card-title">С днём<br>рождения!</span><span class="picture tile birthday-image"></span><span class="hero-sign">Этот день — твой</span><span class="heart">✦</span></button>
+ </div>
+</div>
+<section class="occasion wrap" id="templates"><div class="section-top"><h2>Выбери повод</h2><span>Три истории. Твои эмоции.</span></div>
+<div class="occasion-grid">
+<button class="occasion-card love" data-open="love"><span class="occasion-art tile rose-image"></span><span class="occasion-info"><strong>Любимому<br>человеку</strong><span>Создать подарок →</span></span></button>
+<button class="occasion-card winter" data-open="winter"><span class="occasion-art tile lantern-image"></span><span class="occasion-info"><strong>Новый год</strong><span>Создать подарок →</span></span></button>
+<button class="occasion-card birthday" data-open="birthday"><span class="occasion-art tile present-image"></span><span class="occasion-info"><strong>День<br>рождения</strong><span>Создать подарок →</span></span></button>
+</div>
+</section>
+<section class="how wrap" id="how"><h2>Три шага до улыбки</h2><div class="how-grid"><div><span class="step-icon">✧</span><h3>Выбери шаблон</h3><p>Найди настроение, которое подходит вашему моменту.</p></div><div><span class="step-icon">♡</span><h3>Добавь своё</h3><p>Фотографии, любимые слова и музыка сделают его особенным.</p></div><div><span class="step-icon">↗</span><h3>Подари эмоции</h3><p>Посмотри, как подарок откроется у близкого человека.</p></div></div></section>
+</section>
+<section id="builder" class="wrap workspace" hidden>
+ <button class="back" data-home>← На главную</button>
+ <div class="editor-heading"><p class="eyebrow">Конструктор подарков</p><h2 id="editor-title">Создай своё послание</h2><p id="editor-subtitle">Выбери настроение подарка.</p></div>
+ <div class="progress" aria-label="Этапы создания"><span id="s1">1. Шаблон</span><span id="s2">2. Настройка</span><span id="s3">3. Предпросмотр</span></div>
+ <div id="choose" class="choose-grid">
+  <button class="choose-card" data-select="love"><span class="choose-art tile love-image"></span><strong>Любимому человеку</strong><small>Для тебя ♡</small></button>
+  <button class="choose-card" data-select="winter"><span class="choose-art tile winter-image"></span><strong>Новый год</strong><small>Немного волшебства</small></button>
+  <button class="choose-card" data-select="birthday"><span class="choose-art tile birthday-image"></span><strong>День рождения</strong><small>Этот день — твой</small></button>
+ </div>
+ <div id="edit" class="edit-grid" hidden>
+  <form id="gift-form" class="form-panel">
+   <label for="recipient">Кому</label><input id="recipient" maxlength="80" placeholder="Например, Саша">
+   <label for="sender">От кого</label><input id="sender" maxlength="80" placeholder="Твоё имя">
+   <label for="message">Твоё послание</label><textarea id="message" maxlength="1000" rows="5" placeholder="Напиши то, что хочется сказать"></textarea>
+   <div class="counter"><span id="message-count">0/1000</span></div>
+   <label class="upload" for="photos"><span class="upload-icon">+</span><span><b>Добавить фотографии</b><small>До 3 файлов JPG, PNG или WebP, до 8 МБ каждый</small></span></label>
+   <input type="file" id="photos" accept="image/jpeg,image/png,image/webp" multiple hidden><div id="photo-list" class="photo-list"></div>
+   <label class="upload" for="music"><span class="upload-icon">♫</span><span><b>Добавить музыку</b><small>MP3, WAV или OGG, до 15 МБ</small></span></label>
+   <input type="file" id="music" accept="audio/mpeg,audio/wav,audio/ogg" hidden><div id="music-name" class="music-name"></div>
+   <p class="note">Фото и музыка остаются только в этом браузере, пока хранилище не подключено.</p>
+   <p role="status" id="file-status" class="note"></p>
+   <div class="actions"><button type="button" class="secondary" id="change-template">← Шаблоны</button><button type="submit" class="primary">Предпросмотр <span>→</span></button></div>
+  </form>
+  <div class="live-panel"><div class="preview-label">Твой подарок</div><div id="live-gift" class="live-gift"></div></div>
+ </div>
+</section>
+<section id="preview" class="workspace wrap" hidden>
+ <div class="preview-toolbar"><button class="back" id="back-edit">← Редактировать</button><button class="back" id="received-home" data-home hidden>← POSLANIE</button><span id="preview-tag">Предпросмотр</span></div>
+ <div id="gift-stage" class="gift-stage"></div>
+ <div id="share-controls" class="share-controls"><button class="secondary" id="replay">Повторить открытие</button><button class="primary" id="share">Демо-ссылка <span>↗</span></button></div>
+ <div id="share-box" class="share-box" hidden><label for="share-url">Текстовая демо-ссылка</label><div><input id="share-url" readonly><button class="secondary" id="copy">Копировать</button></div><p class="note">Ссылка содержит сам текст (не является приватной) и не передаёт фотографии или музыку. Используй только вымышленные данные. Полная публикация и оплата появятся с подключением хранилища.</p><p id="copy-status" role="status" class="note"></p></div>
+</section>
+<p id="route-status" class="wrap note" role="status"></p>
+</main>
+<footer class="wrap footer"><a class="brand" href="#">POSLANIE<span>.</span></a><span>Создано для особенных моментов.</span><span>Демо-версия · Без оплаты</span></footer>
+</body></html>

@@ -1,0 +1,169 @@
+import { TEMPLATES, normalizeDraft, encodeGift, decodeGift } from './gift.mjs';
+const $=id=>document.getElementById(id);
+const sections=['landing','builder','preview'];
+let draft=null,photos=[],music=null,received=false,photoIndex=0;
+function text(tag,value,className=''){
+ const e=document.createElement(tag);e.textContent=value;if(className)e.className=className;return e;
+}
+function makeButton(label,action,className=''){
+ const e=text('button',label,className);e.type='button';e.addEventListener('click',action);return e;
+}
+function artwork(template,src){
+ if(src){const img=document.createElement('img');img.src=src;img.alt='Фотография подарка';return img;}
+ const el=document.createElement('span');el.className='tile '+template+'-image';el.setAttribute('role','img');el.setAttribute('aria-label',TEMPLATES[template].name);return el;
+}
+function show(section,scroll=true){
+ for(const id of sections)$(id).hidden=id!==section;
+ $('route-status').textContent='';
+ if(scroll)window.scrollTo({top:0,behavior:'instant'});
+}
+function step(n){
+ for(let i=1;i<=3;i++)$('s'+i).classList.toggle('active',i===n);
+}
+function clearMedia(){
+ for(const p of photos)URL.revokeObjectURL(p.url);photos=[];
+ if(music)URL.revokeObjectURL(music.url);music=null;
+ updateMedia();
+}
+function home(){
+ if(location.hash)history.replaceState(null,'',location.pathname+location.search);
+ received=false;
+ $('gift-stage').replaceChildren();show('landing');
+}
+function navigateAnchor(hash){
+ home();
+ requestAnimationFrame(()=>document.querySelector(hash)?.scrollIntoView());
+}
+function choose(){
+ received=false;
+ if(location.hash)history.replaceState(null,'',location.pathname+location.search);
+ $('editor-title').textContent='Создай своё послание';
+ $('editor-subtitle').textContent='Выбери настроение подарка.';
+ $('choose').hidden=false;$('edit').hidden=true;step(1);show('builder');
+}
+function select(template){
+ if(!Object.hasOwn(TEMPLATES,template))return;
+ if(!draft){
+  draft={template,recipient:'',sender:'',message:TEMPLATES[template].defaultMessage};
+ }else{
+  const prev=draft.template;
+  if(!draft.message||draft.message===TEMPLATES[prev].defaultMessage)draft.message=TEMPLATES[template].defaultMessage;
+  draft.template=template;
+ }
+ received=false;
+ $('recipient').value=draft.recipient;$('sender').value=draft.sender;$('message').value=draft.message;
+ $('editor-title').textContent=TEMPLATES[template].name;$('editor-subtitle').textContent=TEMPLATES[template].intro;
+ $('choose').hidden=true;$('edit').hidden=false;step(2);show('builder');renderLive();
+}
+function syncDraft(){
+ if(!draft)return;
+ draft.recipient=$('recipient').value;draft.sender=$('sender').value;draft.message=$('message').value;
+ renderLive();
+}
+function updateMedia(){
+ const list=$('photo-list');list.replaceChildren();
+ for(const [i,p] of photos.entries()){
+  const wrap=document.createElement('div');wrap.className='photo-item';
+  wrap.append(artwork(draft?.template||'love',p.url),makeButton('×',()=>{
+   URL.revokeObjectURL(p.url);photos.splice(i,1);updateMedia();renderLive();
+  }));wrap.lastChild.setAttribute('aria-label','Удалить фотографию '+(i+1));list.append(wrap);
+ }
+ const name=$('music-name');name.replaceChildren();
+ if(music){
+  name.append(text('span',music.name),makeButton('Удалить',()=>{URL.revokeObjectURL(music.url);music=null;updateMedia();}));
+ }
+}
+function renderLive(){
+ if(!draft)return;
+ $('message-count').textContent=draft.message.length+'/1000';
+ const t=TEMPLATES[draft.template],card=document.createElement('article');
+ card.className='live-card theme-'+draft.template;
+ card.append(text('h3',t.title),text('div',draft.recipient||'Для особенного человека','recipient'),artwork(draft.template,photos[0]?.url),text('p',draft.message||'Здесь появится твоё послание.'),text('small',draft.sender?'От '+draft.sender:'С любовью'));
+ $('live-gift').replaceChildren(card);
+}
+$('photos').addEventListener('change',e=>{
+ const errors=[];
+ for(const file of e.target.files){
+  if(photos.length>=3){errors.push('Можно добавить только 3 фото.');break;}
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>8*1024*1024){errors.push('Пропущен файл: нужен JPG, PNG или WebP до 8 МБ.');continue;}
+  photos.push({name:file.name,url:URL.createObjectURL(file)});
+ }
+ e.target.value='';$('file-status').textContent=errors.join(' ');updateMedia();renderLive();
+});
+$('music').addEventListener('change',e=>{
+ const file=e.target.files[0];e.target.value='';if(!file)return;
+ if(!['audio/mpeg','audio/wav','audio/x-wav','audio/ogg'].includes(file.type)||file.size>15*1024*1024){
+  $('file-status').textContent='Выбери MP3, WAV или OGG до 15 МБ.';return;
+ }
+ if(music)URL.revokeObjectURL(music.url);music={name:file.name,url:URL.createObjectURL(file)};updateMedia();$('file-status').textContent='';
+});
+function openPreview(isReceived=false){
+ received=isReceived;photoIndex=0;show('preview');
+ $('back-edit').hidden=received;$('received-home').hidden=!received;
+ $('preview-tag').textContent=received?'Послание для тебя':'Предпросмотр';
+ $('share-controls').hidden=received;$('share-box').hidden=true;
+ renderCover();
+}
+function renderCover(){
+ const d=normalizeDraft(draft);if(!d)return;
+ const t=TEMPLATES[d.template],stage=$('gift-stage');stage.className='gift-stage theme-'+d.template;
+ const cover=document.createElement('div');cover.className='gift-cover';
+ const inner=document.createElement('div');inner.className='gift-cover-inner';
+ inner.append(text('div',t.symbol,'gift-symbol'),text('h2',d.recipient?'Для '+d.recipient:t.title),text('p',d.sender?'От '+d.sender:'Кто-то хочет подарить тебе улыбку.'),makeButton('Открыть подарок',renderReveal));
+ cover.append(inner);stage.replaceChildren(cover);
+}
+function renderReveal(){
+ const d=normalizeDraft(draft);if(!d)return;
+ const t=TEMPLATES[d.template],reveal=document.createElement('div');reveal.className='gift-reveal';
+ reveal.append(text('h2',t.title));
+ if(d.recipient)reveal.append(text('p',d.recipient));
+ const photo=document.createElement('div');photo.className='photo-wrap';
+ const gallery=received?[]:photos;
+ const paint=()=>photo.replaceChildren(artwork(d.template,gallery[photoIndex]?.url));
+ paint();reveal.append(photo);
+ if(gallery.length>1){
+  const controls=document.createElement('div');controls.className='gallery-controls';
+  const position=text('span',(photoIndex+1)+' / '+gallery.length);
+  const shift=direction=>{photoIndex=(photoIndex+direction+gallery.length)%gallery.length;position.textContent=(photoIndex+1)+' / '+gallery.length;paint()};
+  const previous=makeButton('‹',()=>shift(-1)),next=makeButton('›',()=>shift(1));
+  previous.setAttribute('aria-label','Предыдущая фотография');next.setAttribute('aria-label','Следующая фотография');
+  controls.append(previous,position,next);reveal.append(controls);
+ }
+ reveal.append(text('p',d.message||t.defaultMessage,'gift-message'));
+ if(d.sender)reveal.append(text('p','С теплом, '+d.sender,'gift-from'));
+ if(!received&&music){const audio=document.createElement('audio');audio.controls=true;audio.src=music.url;audio.preload='metadata';reveal.append(audio);}
+ $('gift-stage').replaceChildren(reveal);
+}
+function openShare(){
+ const url=new URL(location.href);url.hash='gift='+encodeGift(draft);
+ $('share-url').value=url.toString();$('share-box').hidden=false;$('copy-status').textContent='';$('share-url').focus();$('share-url').select();
+}
+$('copy').addEventListener('click',async()=>{
+ const input=$('share-url');
+ try{
+  if(!navigator.clipboard)throw new Error('No clipboard');
+  await navigator.clipboard.writeText(input.value);$('copy-status').textContent='Ссылка скопирована.';
+ }catch{
+  input.focus();input.select();$('copy-status').textContent='Выделенная ссылка готова: скопируй её вручную.';
+ }
+});
+$('start').addEventListener('click',choose);
+document.querySelectorAll('[data-open],[data-select]').forEach(button=>button.addEventListener('click',()=>select(button.dataset.open||button.dataset.select)));
+document.querySelectorAll('[data-home],.brand').forEach(el=>el.addEventListener('click',e=>{e.preventDefault();home()}));
+document.querySelectorAll('nav a').forEach(el=>el.addEventListener('click',e=>{e.preventDefault();navigateAnchor(el.hash)}));
+for(const id of ['recipient','sender','message'])$(id).addEventListener('input',syncDraft);
+$('gift-form').addEventListener('submit',e=>{e.preventDefault();syncDraft();step(3);openPreview()});
+$('change-template').addEventListener('click',choose);
+$('back-edit').addEventListener('click',()=>select(draft.template));
+$('replay').addEventListener('click',()=>{photoIndex=0;renderCover();});
+$('share').addEventListener('click',openShare);
+function route(){
+ if(location.hash.startsWith('#gift=')){
+  const decoded=decodeGift(location.hash.slice(6));
+  if(!decoded){home();$('route-status').textContent='Демо-ссылка недействительна.';return;}
+  clearMedia();draft=decoded;openPreview(true);
+ }else if(['#templates','#how'].includes(location.hash)){navigateAnchor(location.hash);}
+ else home();
+}
+window.addEventListener('hashchange',route);
+route();
