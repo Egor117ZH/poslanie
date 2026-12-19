@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 repo=/var/lib/poslanie-deploy/repo
 target=/var/www/poslanie
-export GIT_SSH_COMMAND='ssh -i /var/lib/poslanie-deploy/.ssh/github_preview -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/var/lib/poslanie-deploy/.ssh/known_hosts'
+export GIT_TERMINAL_PROMPT=0
 git -C "$repo" fetch --no-tags origin preview
 sha=$(git -C "$repo" rev-parse --verify FETCH_HEAD)
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
