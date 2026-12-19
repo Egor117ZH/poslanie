@@ -7,34 +7,42 @@
 <meta name="theme-color" content="#10111d">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="story.css">
+<link rel="stylesheet" href="landing.css">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <script type="module" src="app.mjs"></script>
 </head>
 <body>
-<header class="header wrap"><a class="brand" href="#" aria-label="POSLANIE, главная">POSLANIE<span>.</span></a><nav aria-label="Главная навигация"><a href="#story-catalog">Шаблоны</a><a href="#how">Как это работает</a></nav></header>
+<header class="site-header wrap">
+ <a class="brand" href="#" aria-label="POSLANIE, главная">POSLANIE<span>.</span></a>
+</header>
 <main>
-<section id="landing">
-<div class="hero wrap">
- <div class="hero-copy"><h1>Подарок, созданный <em>для близкого</em></h1>
- <p>Выбери историю для близкого или собери свою. Добавь фотографии, музыку и слова, которые хочется подарить.</p>
- <div class="story-hero-actions"><button class="primary" id="story-start" type="button">Создать подарок <span aria-hidden="true">→</span></button><button class="secondary" id="start" type="button">Быстрая открытка</button></div></div>
- <div class="hero-art" aria-label="Три интерактивных подарка">
-  <button class="hero-gift love" data-open="love" aria-label="Посмотреть романтический подарок"><span class="hero-card-title">Для тебя <span>♡</span></span><span class="picture tile love-image"></span><span class="hero-sign">Наши моменты</span><span class="heart">♡</span></button>
-  <button class="hero-gift winter" data-open="winter" aria-label="Посмотреть новогодний подарок"><span class="hero-card-title">С Новым<br>годом!</span><span class="picture tile winter-image"></span><span class="hero-sign">Маленькое волшебство</span><span class="heart">✧</span></button>
-  <button class="hero-gift birthday" data-open="birthday" aria-label="Посмотреть подарок на день рождения"><span class="hero-card-title">С днём<br>рождения!</span><span class="picture tile birthday-image"></span><span class="hero-sign">Этот день — твой</span><span class="heart">✦</span></button>
+<section id="landing" aria-labelledby="landing-title">
+ <div class="landing-grid wrap">
+  <div class="landing-copy">
+   <h1 id="landing-title">Подарок, созданный <em>для близкого</em></h1>
+   <p>Собери интерактивную историю или подари короткое послание.</p>
+   <div class="landing-actions">
+    <button class="landing-action landing-action-primary" id="story-start" type="button">Создать подарок <span aria-hidden="true">→</span></button>
+    <button class="landing-action" id="start" type="button">Быстрая открытка</button>
+   </div>
+  </div>
+  <div class="landing-art">
+   <img src="assets/art/letter-envelope.webp" alt="" width="1160" height="870" fetchpriority="high">
+  </div>
  </div>
-</div>
-<section class="wrap" id="story-catalog" aria-label="Каталог сценариев"></section>
-<section class="how wrap" id="how"><h2>Три шага до улыбки</h2><div class="how-grid"><div><span class="step-icon">✧</span><h3>Выбери шаблон</h3><p>Открой демо и попробуй подарок глазами получателя.</p></div><div><span class="step-icon">♡</span><h3>Добавь своё</h3><p>Заполни сцены или собери историю с нуля.</p></div><div><span class="step-icon">↗</span><h3>Проверь подарок</h3><p>Пройди историю целиком в локальном предпросмотре.</p></div></div></section>
+</section>
+<section id="story-catalog" class="workspace wrap catalog-page" aria-label="Каталог сценариев" hidden>
+ <button class="story-button" type="button" data-home>← На главную</button>
+ <div id="catalog-content"></div>
 </section>
 <section id="builder" class="wrap workspace" hidden>
  <button class="back" data-home>← На главную</button>
  <div class="editor-heading"><p class="eyebrow">Конструктор подарков</p><h2 id="editor-title">Создай своё послание</h2><p id="editor-subtitle">Выбери настроение подарка.</p></div>
  <div class="progress" aria-label="Этапы создания"><span id="s1">1. Шаблон</span><span id="s2">2. Настройка</span><span id="s3">3. Предпросмотр</span></div>
  <div id="choose" class="choose-grid">
-  <button class="choose-card" data-select="love"><span class="choose-art tile love-image"></span><strong>Любимому человеку</strong><small>Для тебя ♡</small></button>
-  <button class="choose-card" data-select="winter"><span class="choose-art tile winter-image"></span><strong>Новый год</strong><small>Немного волшебства</small></button>
-  <button class="choose-card" data-select="birthday"><span class="choose-art tile birthday-image"></span><strong>День рождения</strong><small>Этот день — твой</small></button>
+  <button class="choose-card" data-select="love"><img class="choose-art" src="assets/art/quick-love.webp" width="640" height="426" loading="lazy" decoding="async" alt=""><strong>Любимому человеку</strong><small>Для тебя ♡</small></button>
+  <button class="choose-card" data-select="winter"><img class="choose-art" src="assets/art/quick-winter.webp" width="640" height="426" loading="lazy" decoding="async" alt=""><strong>Новый год</strong><small>Немного волшебства</small></button>
+  <button class="choose-card" data-select="birthday"><img class="choose-art" src="assets/art/quick-birthday.webp" width="640" height="426" loading="lazy" decoding="async" alt=""><strong>День рождения</strong><small>Этот день — твой</small></button>
  </div>
  <div id="edit" class="edit-grid" hidden>
   <form id="gift-form" class="form-panel">
@@ -62,5 +70,4 @@
 <section id="stories" class="workspace wrap" aria-label="Истории POSLANIE" hidden></section>
 <p id="route-status" class="wrap note" role="status"></p>
 </main>
-<footer class="wrap footer"><a class="brand" href="#">POSLANIE<span>.</span></a><span>Создано для особенных моментов.</span><span>Демо-версия · Без оплаты</span></footer>
 </body></html>

@@ -11,7 +11,30 @@ export const THEMES = [
   ['coral','Коралловый свет'], ['berry','Ягодный вечер'], ['olive','Еловые ветви'],
   ['ice','Морозное утро'], ['plum','Сливовые сумерки'], ['pearl','Жемчужный свет'],
 ];
-export const ART = ['love','winter','birthday','rose','lantern','present'];
+const ART_NAMES = {
+  'love-film':'Киноплёнка','love-room':'Комната','love-quest':'Ключ на лабиринте',
+  'birthday-candles':'Торт со свечами','birthday-hero':'Сцена и награда','birthday-boxes':'Три коробки',
+  'newyear-tree':'Бумажная ёлка','newyear-window':'Морозное окно','newyear-countdown':'Часы и звёзды',
+  'universal-words':'Письмо с веточкой','universal-invite':'Билет','universal-capsule':'Латунная капсула',
+  'quick-love':'Керамические ласточки','quick-winter':'Снежинка','quick-birthday':'Праздничный веер',
+  'film-umbrellas':'Два зонта','film-tea':'Чай у окна','hero-toast':'Праздничный стол',
+  'hero-ribbon':'Золотая лента','window-landscape':'Зимний пейзаж',
+  'tree-notes':'Бумажные записки','keepsake-frames':'Рамки для воспоминаний',
+};
+const LEGACY_ART = {
+  love:'quick-love',winter:'quick-winter',birthday:'quick-birthday',
+  rose:'universal-words',lantern:'newyear-window',present:'birthday-boxes',
+};
+
+export function resolveArt(id) {
+  if(Object.hasOwn(ART_NAMES,id)) return id;
+  return Object.hasOwn(LEGACY_ART,id)?LEGACY_ART[id]:'';
+}
+
+export function artSource(id) {
+  const name=resolveArt(id);
+  return name?'assets/art/'+name+'.webp':'';
+}
 
 const field = (key, label, kind = 'text', rules = {}) => ({key, label, kind, ...rules});
 const copy = (key, label, max = 600, required = false) => field(key, label, 'textarea', {max, required});
@@ -20,7 +43,7 @@ const photo = (label = 'Фотография') => field('photo', label, 'image')
 const select = (key, label, options) => field(key, label, 'select', {options});
 const list = (key, label, min, max, fields, create) => field(key,label,'list',{min,max,fields,create});
 const check = (key, label) => field(key,label,'checkbox');
-const storyArt = select('art','Иллюстрация', [['','Без иллюстрации'], ...ART.map((id,i)=>[id,['Тёплый свет','Зимняя ночь','Праздник','Розы','Фонарь','Подарок'][i]])]);
+const storyArt = select('art','Иллюстрация', [['','Без иллюстрации'], ...Object.entries(ART_NAMES)]);
 const chapterFields = [short('title','Название',true), photo(), short('caption','Подпись к фото'), copy('text','Текст',600,true)];
 const fragmentFields = [copy('text','Текст',1200,true), photo(), short('caption','Подпись к фото')];
 const itemFields = [short('title','Название',true), select('kind','Тип содержимого',[['text','Текст'],['image','Фото'],['compliment','Комплимент'],['invite','Приглашение'],['promise','Пожелание или обещание']]), photo(), short('caption','Подпись к фото'), copy('text','Текст',700)];
@@ -43,7 +66,7 @@ export const SCENES = {
   },
   gallery:{
     name:'Галерея', defaults:{items:[]},
-    fields:[list('items','Кадр',1,6,[photo(),short('caption','Подпись к фото'),storyArt],()=>({photo:'',caption:'',art:'love'}))],
+    fields:[list('items','Кадр',1,6,[photo(),short('caption','Подпись к фото'),storyArt],()=>({photo:'',caption:'',art:''}))],
   },
   cards:{
     name:'Карточки и коробки', defaults:{style:'cards',items:[]},
@@ -67,7 +90,7 @@ export const SCENES = {
     fields:[field('count','Число свечей','number',{min:0,max:12}),field('age','Возраст, если хочешь указать','number',{min:0,max:120}),select('color','Цвет свечей',THEMES),select('cake','Торт',[['cream','Сливочный'],['berry','Ягодный'],['cocoa','Шоколадный']]),list('items','Пожелание',1,5,[copy('text','Пожелание',400,true)],()=>({text:''}))],
   },
   scratch:{
-    name:'Стирание слоя', defaults:{text:'Проведи пальцем по стеклу',photo:'',art:'winter',color:'aurora',items:[]},
+    name:'Стирание слоя', defaults:{text:'Проведи пальцем по стеклу',photo:'',art:'window-landscape',color:'aurora',items:[]},
     fields:[copy('text','Подсказка'),photo('Фото за стеклом'),storyArt,select('color','Цвет свечения',THEMES),list('items','Пожелание',1,3,[copy('text','Пожелание',400,true)],()=>({text:''}))],
   },
   countdown:{
@@ -87,7 +110,7 @@ export const SCENES = {
     fields:[select('layout','Компоновка',[['text','Текст'],['photo','Фото и текст'],['gallery','Галерея'],['question','Вопрос и варианты'],['hidden','Скрытая карточка']]),
       {...copy('text','Текст',1200,true),when:p=>['text','photo','hidden'].includes(p.layout)},
       ...[photo(),short('caption','Подпись к фото'),storyArt].map(f=>({...f,when:p=>p.layout==='photo'})),
-      {...list('items','Кадр',1,6,[photo(),short('caption','Подпись к фото'),storyArt],()=>({photo:'',caption:'',art:'love'})),when:p=>p.layout==='gallery'},
+      {...list('items','Кадр',1,6,[photo(),short('caption','Подпись к фото'),storyArt],()=>({photo:'',caption:'',art:''})),when:p=>p.layout==='gallery'},
       ...[short('question','Вопрос',true),list('options','Вариант',2,4,optionFields,i=>({label:'',correct:i===0})),copy('hint','Подсказка'),copy('reward','Послание после ответа')].map(f=>({...f,when:p=>p.layout==='question'})),
       select('effect','Эффект',[['none','Без эффекта'],['glow','Свечение'],['confetti','Конфетти']])],
   },
@@ -96,7 +119,7 @@ export const SCENES = {
 const uid = () => globalThis.crypto.randomUUID();
 export const entry = props => ({...props,id:uid()});
 const story = (type,title,props={},extra={}) => ({type,title,props,...extra});
-const opening = (title,style,art,text) => story('opening',title,{style,art,text});
+const opening = (title,style,text) => story('opening',title,{style,text});
 const finish = (title,text,props={}) => story('finale',title,{text,...props});
 const letter = (title,...texts) => story('letter',title,{items:texts.map(text=>({text}))});
 const dated = (title,text) => story('countdown',title,{localTime:'2027-01-01T00:00',timeZone:'Europe/Samara',text});
@@ -106,80 +129,80 @@ const words = (...texts) => texts.map(text=>({text}));
 const question = (prompt, labels, correct, hint, reward) => ({
   question:prompt,mode:'choice',options:labels.map((label,i)=>({label,correct:i===correct})),hint,reward,skip:true,
 });
-const scenario = (category,name,description,theme,art,scenes) => ({category,name,description,theme,art,scenes});
+const scenario = (category,name,description,theme,scenes) => ({category,name,description,theme,scenes});
 const definitions = {
-  'love-film':scenario('love','Фильм о нас','Собери свои кадры и воспоминания в короткую историю.', 'ember','love',[
-    {...opening('Фильм о нас','poster','love','Некоторые моменты хочется пересмотреть.'),button:'Начать историю'},
+  'love-film':scenario('love','Фильм о нас','Собери свои кадры и воспоминания в короткую историю.', 'ember',[
+    {...opening('Фильм о нас','poster','Некоторые моменты хочется пересмотреть.'),button:'Начать историю'},
     story('chapter','Наши кадры',{items:[
-      {title:'Первый кадр',art:'rose',caption:'Когда всё только начиналось',text:'В тот день мы много гуляли и забыли посмотреть на часы.'},
-      {title:'Самый тёплый кадр',art:'love',caption:'Маленькие радости',text:'Теперь рядом с тобой даже обычный вечер становится особенным.'},
+      {title:'Первый кадр',art:'film-umbrellas',caption:'Когда всё только начиналось',text:'В тот день мы много гуляли и забыли посмотреть на часы.'},
+      {title:'Самый тёплый кадр',art:'film-tea',caption:'Маленькие радости',text:'Теперь рядом с тобой даже обычный вечер становится особенным.'},
     ]}),
-    finish('Главное','Я хочу, чтобы у нас было ещё много таких кадров.',{art:'love',credits:'Спасибо за каждый день рядом.'}),
+    finish('Главное','Я хочу, чтобы у нас было ещё много таких кадров.',{credits:'Спасибо за каждый день рядом.'}),
   ]),
-  'love-room':scenario('love','Комната воспоминаний','Открой дверь и найди послание среди знакомых вещей.', 'rose','rose',[
-    {...opening('Комната воспоминаний','door','rose','В этой комнате кое-что осталось для тебя.'),button:'Войти'},
+  'love-room':scenario('love','Комната воспоминаний','Открой дверь и найди послание среди знакомых вещей.', 'rose',[
+    {...opening('Комната воспоминаний','door','В этой комнате кое-что осталось для тебя.'),button:'Войти'},
     story('hotspots','Знакомые вещи',{space:'room',items:[card('Рамка','Улыбка с нашей первой фотографии.',{symbol:'frame'}),card('Билет','Тот вечер, который мы хотели продлить.',{symbol:'ticket'}),card('Цветок','Тот самый цветок, который ты сохранил.',{symbol:'flower'})]}),
     finish('Письмо в шкатулке','Мне дороги наши маленькие истории. Спасибо, что они у нас есть.'),
   ]),
-  'love-quest':scenario('love','Секретное послание','Разгадай пару загадок, чтобы открыть подарок.', 'plum','love',[
-    opening('Секретное послание','box','love','В коробке спрятано письмо. Попробуй вспомнить пару деталей.'),
+  'love-quest':scenario('love','Секретное послание','Разгадай пару загадок, чтобы открыть подарок.', 'plum',[
+    opening('Секретное послание','box','В коробке спрятано письмо. Попробуй вспомнить пару деталей.'),
     story('riddle','Ключи от коробки',{items:[
       question('Что мы обычно берём на прогулку?',['Чай','Торт','Настольную лампу'],0,'Это можно налить в термос.','Первый ключ найден.'),
       question('Где лучше слушать дождь?',['В парке','У окна'],1,'Там тепло и видно капли.','Коробка почти открыта.'),
     ]}),
     finish('Письмо внутри','Даже если забудутся детали, я всегда буду помнить, как хорошо мне рядом.'),
   ]),
-  'birthday-candles':scenario('birthday','Загадай желание','Задуй свечи и открой поздравление.', 'gold','birthday',[
-    opening('Загадай желание','poster','birthday','Сегодня пусть всё начнётся с желания.'),
+  'birthday-candles':scenario('birthday','Загадай желание','Задуй свечи и открой поздравление.', 'gold',[
+    opening('Загадай желание','poster','Сегодня пусть всё начнётся с желания.'),
     story('candles','Свечи уже горят',{count:5,items:words('Больше поводов смеяться.','Больше дней, которые хочется запомнить.')}),
-    finish('С днём рождения!','Пусть у тебя получится то, о чём ты сегодня загадаешь.',{effect:'confetti',art:'birthday'}),
+    finish('С днём рождения!','Пусть у тебя получится то, о чём ты сегодня загадаешь.',{effect:'confetti'}),
   ]),
-  'birthday-hero':scenario('birthday','Главный герой дня','Церемония в честь именинника с личными номинациями.', 'berry','birthday',[
-    {...opening('Главный герой дня','poster','birthday','Сегодня все прожекторы на тебе.'),button:'На сцену'},
+  'birthday-hero':scenario('birthday','Главный герой дня','Церемония в честь именинника с личными номинациями.', 'berry',[
+    {...opening('Главный герой дня','poster','Сегодня все прожекторы на тебе.'),button:'На сцену'},
     story('cards','Личные номинации',{style:'awards',items:[card('За лучшее чувство юмора','Ты умеешь рассмешить в нужный момент.'),card('За заботу','Ты замечаешь, когда кому-то нужно тепло.'),card('За смелые идеи','С тобой всегда есть куда отправиться.')]}),
-    story('gallery','Любимые моменты',{items:[picture('birthday','Один из тех вечеров, когда время летело.'),picture('present','И ещё один повод улыбнуться.')]},{optional:true}),
+    story('gallery','Любимые моменты',{items:[picture('hero-toast','Один из тех вечеров, когда время летело.'),picture('hero-ribbon','И ещё один повод улыбнуться.')]},{optional:true}),
     finish('Твой новый год жизни','Пусть он принесёт всё, чего ты ждёшь, и пару приятных неожиданностей.'),
   ]),
-  'birthday-boxes':scenario('birthday','Коробки с сюрпризами','Открой коробки в любом порядке и найди главное пожелание.', 'coral','present',[
-    opening('Коробки с сюрпризами','box','present','На этот раз в каждой коробке что-то своё.'),
+  'birthday-boxes':scenario('birthday','Коробки с сюрпризами','Открой коробки в любом порядке и найди главное пожелание.', 'coral',[
+    opening('Коробки с сюрпризами','box','На этот раз в каждой коробке что-то своё.'),
     story('cards','Выбери коробку',{style:'boxes',items:[card('Первая коробка','Ты умеешь делать будни ярче.',{color:'rose'}),card('Вторая коробка','Обещаю прогулку с горячим какао.',{color:'violet',kind:'promise'}),card('Третья коробка','Пусть сегодня будет место неожиданностям.',{color:'gold'})]}),
-    finish('Главная коробка','Пусть рядом всегда будут люди, которые рады тебе.',{effect:'confetti',art:'present'}),
+    finish('Главная коробка','Пусть рядом всегда будут люди, которые рады тебе.',{effect:'confetti'}),
   ]),
-  'newyear-tree':scenario('newyear','Ёлка воспоминаний','Каждая игрушка хранит момент уходящего года.', 'aurora','winter',[
-    opening('Ёлка воспоминаний','door','winter','На ёлке остались истории, которые стоит взять с собой.'),
+  'newyear-tree':scenario('newyear','Ёлка воспоминаний','Каждая игрушка хранит момент уходящего года.', 'aurora',[
+    opening('Ёлка воспоминаний','door','На ёлке остались истории, которые стоит взять с собой.'),
     story('hotspots','Игрушки на ёлке',{space:'tree',effect:'snow',items:[card('Золотая звезда','За вечера, когда собирались вместе.',{symbol:'star'}),card('Зимний шар','За первый снег и долгие прогулки.',{symbol:'ball'}),card('Подарок','За всё хорошее, чего мы не ожидали.',{symbol:'box'})]}),
-    finish('Пожелание под звездой','Пусть в новом году будет больше тепла, света и счастливых встреч.',{art:'lantern'}),
+    finish('Пожелание под звездой','Пусть в новом году будет больше тепла, света и счастливых встреч.',{art:'tree-notes'}),
   ]),
-  'newyear-window':scenario('newyear','Волшебное окно','Сотри иней и посмотри, что за стеклом.', 'ice','lantern',[
-    opening('Волшебное окно','window','lantern','Пока в комнате тихо, за окном уже случилось маленькое чудо.'),
-    story('scratch','Иней на стекле',{art:'winter',text:'Сотри иней пальцем или открой окно кнопкой.',items:words('Пусть чудесные вещи замечаются чаще.')}),
+  'newyear-window':scenario('newyear','Волшебное окно','Сотри иней и посмотри, что за стеклом.', 'ice',[
+    opening('Волшебное окно','window','Пока в комнате тихо, за окном уже случилось маленькое чудо.'),
+    story('scratch','Иней на стекле',{art:'window-landscape',text:'Сотри иней пальцем или открой окно кнопкой.',items:words('Пусть чудесные вещи замечаются чаще.')}),
     finish('С Новым годом!','Желаю уюта в доме и снегопада в самый подходящий момент.'),
   ]),
-  'newyear-countdown':scenario('newyear','Послание в новый год','Поздравление открывается к назначенному времени.', 'olive','winter',[
-    opening('Послание в новый год','envelope','winter','Тёплые слова для первых минут нового года.'),
+  'newyear-countdown':scenario('newyear','Послание в новый год','Поздравление открывается к назначенному времени.', 'olive',[
+    opening('Послание в новый год','envelope','Тёплые слова для первых минут нового года.'),
     dated('До открытия','Эти слова предназначены для особенного момента.'),
-    finish('С Новым годом!','Пусть этот год будет добрым. Сохрани этот момент.',{art:'winter',effect:'confetti'}),
+    finish('С Новым годом!','Пусть этот год будет добрым. Сохрани этот момент.',{effect:'confetti'}),
   ]),
-  'universal-words':scenario('universal','Слова, которые не успел сказать','Спокойное письмо, в котором можно читать в своём темпе.', 'pearl','rose',[
-    opening('Слова, которые не успел сказать','envelope','rose','Есть несколько слов, которые давно хотелось сказать.'),
+  'universal-words':scenario('universal','Слова, которые не успел сказать','Спокойное письмо, в котором можно читать в своём темпе.', 'pearl',[
+    opening('Слова, которые не успел сказать','envelope','Есть несколько слов, которые давно хотелось сказать.'),
     letter('Моё письмо','Спасибо, что однажды остановился и выслушал.','Мне запомнилась эта простая доброта.','Хочу, чтобы ты знал: это было важно.'),
     finish('С теплом','Пусть тебе тоже встретится тот, кто вовремя окажется рядом.'),
   ]),
-  'universal-invite':scenario('universal','Таинственное приглашение','Открой подсказки и получи личный билет.', 'violet','lantern',[
-    opening('Есть предложение','envelope','lantern','В это путешествие можно отправиться без чемодана.'),
+  'universal-invite':scenario('universal','Таинственное приглашение','Открой подсказки и получи личный билет.', 'violet',[
+    opening('Есть предложение','envelope','В это путешествие можно отправиться без чемодана.'),
     letter('Подсказки','Там удобно говорить обо всём на свете.','Главная часть плана — повод увидеться.'),
     story('invitation','Твой билет',{event:'Вечерняя прогулка',place:'Место выберем вместе',text:'Возьми тёплую одежду и хорошее настроение.'}),
     finish('До встречи','Мне уже хочется увидеться.'),
   ]),
-  'universal-capsule':scenario('universal','Капсула времени','Собери воспоминания и письмо для будущего.', 'blue','love',[
-    opening('Капсула времени','capsule','love','Небольшой архив для тебя из прошлого.'),
+  'universal-capsule':scenario('universal','Капсула времени','Собери воспоминания и письмо для будущего.', 'blue',[
+    opening('Капсула времени','capsule','Небольшой архив для тебя из прошлого.'),
     dated('Капсула закрыта','Внутри моменты, которые хочется сохранить.'),
     story('cards','Из прошлого',{items:[card('Что радовало','Музыка по дороге домой.'),card('Что хотелось запомнить','Первый вечер без спешки.')]}),
-    finish('Письмо в будущее','Надеюсь, ты сохранил любопытство и нашёл время на то, что любишь.'),
+    finish('Письмо в будущее','Надеюсь, ты сохранил любопытство и нашёл время на то, что любишь.',{art:'keepsake-frames'}),
   ]),
 };
 
-export const SCENARIOS = Object.fromEntries(Object.entries(definitions).map(([id,value])=>[id,{id,...value}]));
+export const SCENARIOS = Object.fromEntries(Object.entries(definitions).map(([id,value])=>[id,{id,art:id,...value}]));
 export const SCHEMES = [
   {id:'story',name:'История',sources:['opening','chapter','letter','finale']},
   {id:'surprise',name:'Сюрприз',sources:['opening','cards','finale']},
@@ -234,7 +257,10 @@ function makeDraft(templateId,title,theme,scenes) {
 export function sampleDraft(id) {
   if (!Object.hasOwn(SCENARIOS,id)) return null;
   const preset = SCENARIOS[id];
-  return makeDraft(id,preset.name,preset.theme,preset.scenes.map(s=>newScene(s.type,s)));
+  const scenes=preset.scenes.map(scene=>newScene(scene.type,scene.type==='opening'
+    ? {...scene,props:{...scene.props,art:id}}
+    : scene));
+  return makeDraft(id,preset.name,preset.theme,scenes);
 }
 
 export function createDraft(id,scheme='story') {
@@ -315,7 +341,7 @@ function validateFields(fields, props, report, assets) {
     if (['image','audio'].includes(f.kind) && (!mediaId(value) || (assets && !assets.has(value)))) report('Файл недоступен. Добавь его заново или убери.');
     if (f.kind==='url' && !safeLink(value)) report('Проверь URL: нужен HTTP или HTTPS.');
     if (f.kind==='number' && (!Number.isInteger(value) || value<f.min || value>f.max)) report('Проверь число в поле «'+f.label+'».');
-    if (f.kind==='select' && !f.options.some(([option])=>option===value)) report('Проверь вариант в поле «'+f.label+'».');
+    if (f.kind==='select' && !f.options.some(([option])=>option===(f.key==='art'?resolveArt(value):value))) report('Проверь вариант в поле «'+f.label+'».');
     if (f.kind==='date' && (!/^\d{4}-\d\d-\d\d$/.test(value) || !toUtc(value+'T12:00','UTC'))) report('Проверь календарную дату.');
   }
 }

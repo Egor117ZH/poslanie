@@ -45,7 +45,7 @@ try {
  await page.getByRole('button',{name:'Открыть подарок'}).click();
  await page.locator('#gift-stage').getByText('Счастья и тепла!',{exact:true}).waitFor();
  await assertFitsMobileWidth(page,'Received gift');
- assert.equal(await page.locator('#gift-stage img, #gift-stage audio').count(),0);
+ assert.equal(await page.locator('#gift-stage img[src^="blob:"], #gift-stage audio').count(),0);
  await page.locator('#received-home').click();
  await page.locator('#start').click();
  await page.locator('[data-select="winter"]').click();

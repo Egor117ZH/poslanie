@@ -1,7 +1,7 @@
 import { TEMPLATES, normalizeDraft, encodeGift, decodeGift } from './gift.mjs';
 import {mountStoryStudio} from './story-studio.mjs';
 const $=id=>document.getElementById(id);
-const sections=['landing','builder','preview','stories'];
+const sections=['landing','story-catalog','builder','preview','stories'];
 let studio;
 let draft=null,photos=[],music=null,receivedGift=null,photoIndex=0;
 function text(tag,value,className=''){
@@ -11,8 +11,11 @@ function makeButton(label,action,className=''){
  const e=text('button',label,className);e.type='button';e.addEventListener('click',action);return e;
 }
 function artwork(template,src){
- if(src){const img=document.createElement('img');img.src=src;img.alt='Фотография подарка';return img;}
- const el=document.createElement('span');el.className='tile '+template+'-image';el.setAttribute('role','img');el.setAttribute('aria-label',TEMPLATES[template].name);return el;
+ const img=document.createElement('img');
+ img.src=src||'assets/art/quick-'+template+'.webp';
+ img.alt=src?'Фотография подарка':'';
+ if(!src){img.width=640;img.height=426;}
+ return img;
 }
 function show(section,scroll=true){
  if(section!=='stories')studio?.leave();
@@ -23,20 +26,27 @@ function show(section,scroll=true){
 function step(n){
  for(let i=1;i<=3;i++)$('s'+i).classList.toggle('active',i===n);
 }
-function home(){
+function home(focus=false){
  if(location.hash)history.replaceState(null,'',location.pathname+location.search);
  receivedGift=null;
  $('gift-stage').replaceChildren();show('landing');
+ if(focus)$('story-start').focus({preventScroll:true});
 }
-function navigateAnchor(hash){
- home();
- requestAnimationFrame(()=>document.querySelector(hash)?.scrollIntoView());
+function focusHeading(heading){
+ heading.tabIndex=-1;
+ heading.focus({preventScroll:true});
+}
+function openCatalog(updateUrl=true){
+ if(updateUrl && location.hash!=='#story-catalog')history.pushState(null,'','#story-catalog');
+ show('story-catalog');
+ focusHeading($('catalog-content').querySelector('h2'));
 }
 function choose(){
- if(location.hash)history.replaceState(null,'',location.pathname+location.search);
+ if(location.hash!=='#quick')history.pushState(null,'','#quick');
  $('editor-title').textContent='Создай своё послание';
  $('editor-subtitle').textContent='Выбери настроение подарка.';
  $('choose').hidden=false;$('edit').hidden=true;step(1);show('builder');
+ focusHeading($('editor-title'));
 }
 function select(template){
  if(!Object.hasOwn(TEMPLATES,template))return;
@@ -144,15 +154,14 @@ $('copy').addEventListener('click',async()=>{
   input.focus();input.select();$('copy-status').textContent='Выделенная ссылка готова: скопируй её вручную.';
  }
 });
-studio=mountStoryStudio($('story-catalog'),$('stories'),{
+studio=mountStoryStudio($('catalog-content'),$('stories'),{
  show:()=>show('stories',$('stories').hidden),
- home:()=>navigateAnchor('#story-catalog'),
+ home:()=>openCatalog(),
 });
-$('story-start').addEventListener('click',()=>navigateAnchor('#story-catalog'));
+$('story-start').addEventListener('click',()=>openCatalog());
 $('start').addEventListener('click',choose);
-document.querySelectorAll('[data-open],[data-select]').forEach(button=>button.addEventListener('click',()=>select(button.dataset.open||button.dataset.select)));
-document.querySelectorAll('[data-home],.brand').forEach(el=>el.addEventListener('click',e=>{e.preventDefault();home()}));
-document.querySelectorAll('nav a').forEach(el=>el.addEventListener('click',e=>{e.preventDefault();navigateAnchor(el.hash==='#templates'?'#story-catalog':el.hash)}));
+document.querySelectorAll('[data-select]').forEach(button=>button.addEventListener('click',()=>select(button.dataset.select)));
+document.querySelectorAll('[data-home],.brand').forEach(el=>el.addEventListener('click',e=>{e.preventDefault();home(true)}));
 for(const id of ['recipient','sender','message'])$(id).addEventListener('input',syncDraft);
 $('gift-form').addEventListener('submit',e=>{e.preventDefault();syncDraft();step(3);openPreview()});
 $('change-template').addEventListener('click',choose);
@@ -166,8 +175,8 @@ function route(){
   openPreview(decoded);
  }else if(location.hash.startsWith('#demo=')){
   if(!studio.openDemo(location.hash.slice(6))){home();$('route-status').textContent='Такого демо нет в каталоге.';}
- }else if(location.hash==='#templates'){navigateAnchor('#story-catalog');}
- else if(['#story-catalog','#how'].includes(location.hash)){navigateAnchor(location.hash);}
+ }else if(location.hash==='#quick'){choose();}
+ else if(['#story-catalog','#templates','#how'].includes(location.hash)){openCatalog(false);}
  else home();
 }
 window.addEventListener('hashchange',route);

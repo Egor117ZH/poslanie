@@ -1,4 +1,4 @@
-import {ART, THEMES, matchesAnswer, safeLink, toUtc} from './scenarios.mjs';
+import {artSource, THEMES, matchesAnswer, safeLink, toUtc} from './scenarios.mjs';
 
 export function node(tag,text='',className='') {
   const element=document.createElement(tag);
@@ -15,8 +15,11 @@ export function button(text,action,className='story-button') {
 }
 
 export function artTile(art) {
-  const element=node('span','','tile story-art '+(ART.includes(art)?art+'-image':''));
-  element.setAttribute('aria-hidden','true');
+  const element=node('img','','story-art');
+  element.src=artSource(art);
+  element.alt='';
+  element.loading='lazy';
+  element.decoding='async';
   return element;
 }
 
@@ -34,7 +37,7 @@ function visual(host,content,assetUrl) {
     image.alt=content.caption?'':'Фото из подарка';
     image.addEventListener('error',()=>image.replaceWith(node('p','Фотография недоступна','story-muted')));
     figure.append(image);
-  } else if(ART.includes(content.art)) figure.append(artTile(content.art));
+  } else if(artSource(content.art)) figure.append(artTile(content.art));
   else if(content.photo) figure.append(node('p','Фотография недоступна','story-muted'));
   if(content.caption) figure.append(node('figcaption',content.caption));
   if(figure.childNodes.length) host.append(figure);

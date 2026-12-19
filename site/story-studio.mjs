@@ -1,5 +1,5 @@
 import {
-  SCENARIOS,CATEGORIES,SCHEMES,SCENES,THEMES,LIMITS,entry,newScene,createDraft,sampleDraft,
+  SCENARIOS,CATEGORIES,SCHEMES,SCENES,THEMES,LIMITS,entry,newScene,createDraft,sampleDraft,resolveArt,
   validateDraft,sceneFields,moveScene,duplicateScene,draftAssets,toUtc,
 } from './scenarios.mjs';
 import {node,button,artTile,mountStoryPlayer} from './story-player.mjs';
@@ -164,7 +164,7 @@ export function mountStoryStudio(catalog,workspace,{show,home}) {
     const preset=Object.hasOwn(SCENARIOS,id)?SCENARIOS[id]:null;
     if(!preset) return false;
     activate();
-    history.replaceState(null,'','#demo='+id);
+    if(location.hash!=='#demo='+id)history.pushState(null,'','#demo='+id);
     const header=banner(preset.name,preset.description);
     const actions=node('div','','story-controls');
     actions.append(button('← К каталогу',home),button('Создать такой',()=>begin(id),'story-button story-accent'));
@@ -321,7 +321,7 @@ export function mountStoryStudio(catalog,workspace,{show,home}) {
       } else {
         if(field.kind==='number') {control.min=String(field.min);control.max=String(field.max);}
         else if(field.max) control.maxLength=field.max;
-        control.value=data[field.key]??'';
+        control.value=field.key==='art'?resolveArt(data[field.key]):data[field.key]??'';
       }
       control.addEventListener(['select','checkbox'].includes(field.kind)?'change':'input',()=>{
         if(field.kind==='checkbox') data[field.key]=control.checked;

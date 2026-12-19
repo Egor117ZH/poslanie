@@ -109,6 +109,7 @@ async function playDemo(page,id) {
 async function testEditor(page) {
   const workspace=page.locator('#stories');
   await page.goto(base);
+  await page.locator('#story-start').tap();
   await page.getByRole('button',{name:'Создать свой сценарий'}).tap();
   await page.locator('[data-scheme="blank"]').tap();
   await workspace.getByLabel('Название подарка').fill('Локальная история');
@@ -138,6 +139,7 @@ async function testEditor(page) {
   await workspace.getByRole('button',{name:'Сохранить черновик'}).tap();
   await workspace.getByText('Черновик сохранён в этом браузере.',{exact:true}).waitFor();
   await page.reload();
+  await page.locator('#story-catalog').waitFor();
   await page.getByRole('button',{name:'Продолжить черновик'}).tap();
   assert.equal(await workspace.getByLabel('Название подарка').inputValue(),'Локальная история');
   await workspace.getByRole('button',{name:'Сцены',exact:true}).tap();
@@ -166,11 +168,39 @@ try {
   browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,headless:true});
   const page=await browser.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
   page.setDefaultTimeout(7500);
+  if(target)page.setDefaultNavigationTimeout(30000);
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   page.on('dialog',dialog=>dialog.accept());
   await page.goto(base);
-  assert.equal(await page.locator('[data-scenario]').count(),12);
+  assert.equal(await page.locator('#landing button').count(),2);
+  assert.equal(await page.locator('#landing img').count(),1);
+  assert.equal(await page.locator('#story-catalog').isHidden(),true);
+  assert.equal(await page.locator('#builder').isHidden(),true);
+  await page.locator('.landing-art img').evaluate(image=>image.decode());
+  for(const width of [320,375,430]) {
+    await page.setViewportSize({width,height:820});
+    await horizontalFit(page,'landing at '+width);
+  }
+  await page.locator('#start').tap();
+  assert.equal(await page.locator('#landing').isHidden(),true);
+  assert.equal(await page.locator('#builder [data-select]').count(),3);
+  assert.equal(await page.locator('#story-catalog').isHidden(),true);
+  await page.locator('#builder [data-home]').tap();
+  await page.locator('#story-start').tap();
+  assert.equal(await page.locator('#landing').isHidden(),true);
+  assert.equal(await page.locator('#story-catalog').isVisible(),true);
+  const covers=await page.locator('[data-scenario] img').evaluateAll(async images=>{
+    await Promise.all(images.map(image=>{image.loading='eager';return image.decode();}));
+    return images.map(image=>({src:image.getAttribute('src'),width:image.naturalWidth,height:image.naturalHeight,fit:getComputedStyle(image).objectFit}));
+  });
+  assert.equal(covers.length,12);
+  assert.equal(new Set(covers.map(cover=>cover.src)).size,12);
+  for(const cover of covers) {
+    assert.match(cover.src,/\.webp$/);
+    assert.ok(Math.abs(cover.width/cover.height-1.5)<.02);
+    assert.equal(cover.fit,'cover');
+  }
   for(const width of [320,375,430]) {
     await page.setViewportSize({width,height:820});
     await horizontalFit(page,'catalog at '+width);
