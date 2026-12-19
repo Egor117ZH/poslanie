@@ -1,6 +1,8 @@
 import { TEMPLATES, normalizeDraft, encodeGift, decodeGift } from './gift.mjs';
+import {mountStoryStudio} from './story-studio.mjs';
 const $=id=>document.getElementById(id);
-const sections=['landing','builder','preview'];
+const sections=['landing','builder','preview','stories'];
+let studio;
 let draft=null,photos=[],music=null,receivedGift=null,photoIndex=0;
 function text(tag,value,className=''){
  const e=document.createElement(tag);e.textContent=value;if(className)e.className=className;return e;
@@ -13,6 +15,7 @@ function artwork(template,src){
  const el=document.createElement('span');el.className='tile '+template+'-image';el.setAttribute('role','img');el.setAttribute('aria-label',TEMPLATES[template].name);return el;
 }
 function show(section,scroll=true){
+ if(section!=='stories')studio?.leave();
  for(const id of sections)$(id).hidden=id!==section;
  $('route-status').textContent='';
  if(scroll)window.scrollTo({top:0,behavior:'instant'});
@@ -141,10 +144,15 @@ $('copy').addEventListener('click',async()=>{
   input.focus();input.select();$('copy-status').textContent='Выделенная ссылка готова: скопируй её вручную.';
  }
 });
+studio=mountStoryStudio($('story-catalog'),$('stories'),{
+ show:()=>show('stories',$('stories').hidden),
+ home:()=>navigateAnchor('#story-catalog'),
+});
+$('story-start').addEventListener('click',()=>navigateAnchor('#story-catalog'));
 $('start').addEventListener('click',choose);
 document.querySelectorAll('[data-open],[data-select]').forEach(button=>button.addEventListener('click',()=>select(button.dataset.open||button.dataset.select)));
 document.querySelectorAll('[data-home],.brand').forEach(el=>el.addEventListener('click',e=>{e.preventDefault();home()}));
-document.querySelectorAll('nav a').forEach(el=>el.addEventListener('click',e=>{e.preventDefault();navigateAnchor(el.hash)}));
+document.querySelectorAll('nav a').forEach(el=>el.addEventListener('click',e=>{e.preventDefault();navigateAnchor(el.hash==='#templates'?'#story-catalog':el.hash)}));
 for(const id of ['recipient','sender','message'])$(id).addEventListener('input',syncDraft);
 $('gift-form').addEventListener('submit',e=>{e.preventDefault();syncDraft();step(3);openPreview()});
 $('change-template').addEventListener('click',choose);
@@ -156,7 +164,10 @@ function route(){
   const decoded=decodeGift(location.hash.slice(6));
   if(!decoded){home();$('route-status').textContent='Демо-ссылка недействительна.';return;}
   openPreview(decoded);
- }else if(['#templates','#how'].includes(location.hash)){navigateAnchor(location.hash);}
+ }else if(location.hash.startsWith('#demo=')){
+  if(!studio.openDemo(location.hash.slice(6))){home();$('route-status').textContent='Такого демо нет в каталоге.';}
+ }else if(location.hash==='#templates'){navigateAnchor('#story-catalog');}
+ else if(['#story-catalog','#how'].includes(location.hash)){navigateAnchor(location.hash);}
  else home();
 }
 window.addEventListener('hashchange',route);
