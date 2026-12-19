@@ -1,8 +1,10 @@
 import { TEMPLATES, normalizeDraft, encodeGift, decodeGift } from './gift.mjs';
 import {mountStoryStudio} from './story-studio.mjs';
+import {newScene} from './scenarios.mjs';
+import {offerPublication,publicationRoutes} from './publication.mjs';
 const $=id=>document.getElementById(id);
-const sections=['landing','story-catalog','builder','preview','stories'];
-let studio;
+const sections=['landing','story-catalog','builder','preview','stories','publication'];
+let studio,publication;
 let draft=null,photos=[],music=null,receivedGift=null,photoIndex=0;
 function text(tag,value,className=''){
  const e=document.createElement(tag);e.textContent=value;if(className)e.className=className;return e;
@@ -19,6 +21,7 @@ function artwork(template,src){
 }
 function show(section,scroll=true){
  if(section!=='stories')studio?.leave();
+ if(section!=='publication')publication?.leave();
  for(const id of sections)$(id).hidden=id!==section;
  $('route-status').textContent='';
  if(scroll)window.scrollTo({top:0,behavior:'instant'});
@@ -103,12 +106,37 @@ $('music').addEventListener('change',e=>{
  }
  if(music)URL.revokeObjectURL(music.url);music={name:file.name,url:URL.createObjectURL(file)};updateMedia();$('file-status').textContent='';
 });
+async function quickPublication(){
+ const quick=normalizeDraft(draft);
+ const gallery=[...photos];
+ const track=music;
+ const template=TEMPLATES[quick.template];
+ const assets=new Map();
+ async function add(file){
+  if(!file)return '';
+  const id=crypto.randomUUID();
+  assets.set(id,{blob:await (await fetch(file.url)).blob()});
+  return id;
+ }
+ const list=[];
+ for(const file of gallery)list.push({photo:await add(file)});
+ const scenes=[newScene('opening',{title:template.title,props:{art:'quick-'+quick.template,text:''}})];
+ if(list.length)scenes.push(newScene('gallery',{title:'Фотографии',props:{items:list}}));
+ scenes.push(newScene('finale',{title:template.title,props:{text:quick.message||template.defaultMessage}}));
+ return {draft:{
+  version:1,theme:{love:'rose',winter:'aurora',birthday:'gold'}[quick.template],templateId:'custom',structure:true,
+  title:template.title,recipient:quick.recipient,sender:quick.sender,musicAssetId:await add(track),scenes,
+ },assets};
+}
 function openPreview(gift=null){
  receivedGift=gift;photoIndex=0;show('preview');
  const received=receivedGift!==null;
  $('back-edit').hidden=received;$('received-home').hidden=!received;
  $('preview-tag').textContent=received?'Послание для тебя':'Предпросмотр';
  $('share-controls').hidden=received;$('share-box').hidden=true;
+ const publish=$('quick-publish');
+ publish.hidden=received;
+ if(!received)void offerPublication(publish,quickPublication);
  renderCover();
 }
 function renderCover(){
@@ -158,6 +186,11 @@ studio=mountStoryStudio($('catalog-content'),$('stories'),{
  show:()=>show('stories',$('stories').hidden),
  home:()=>openCatalog(),
 });
+publication=publicationRoutes($('publication'),{
+ show:()=>show('publication'),
+ home:()=>home(true),
+ catalog:()=>openCatalog(),
+});
 $('story-start').addEventListener('click',()=>openCatalog());
 $('start').addEventListener('click',choose);
 document.querySelectorAll('[data-select]').forEach(button=>button.addEventListener('click',()=>select(button.dataset.select)));
@@ -173,6 +206,10 @@ function route(){
   const decoded=decodeGift(location.hash.slice(6));
   if(!decoded){home();$('route-status').textContent='Демо-ссылка недействительна.';return;}
   openPreview(decoded);
+ }else if(location.hash.startsWith('#published=')){
+  void publication.recipient(location.hash.slice(11));
+ }else if(location.hash.startsWith('#manage=')){
+  void publication.manager(location.hash.slice(8));
  }else if(location.hash.startsWith('#demo=')){
   if(!studio.openDemo(location.hash.slice(6))){home();$('route-status').textContent='Такого демо нет в каталоге.';}
  }else if(location.hash==='#quick'){choose();}

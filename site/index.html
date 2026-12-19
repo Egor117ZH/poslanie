@@ -4,6 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>POSLANIE — подарок, созданный для близкого</title>
 <meta name="description" content="Выбери интерактивную историю или собери свой подарок из сцен. Посмотри готовые демо и попробуй конструктор POSLANIE.">
+<meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#10111d">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="story.css">
@@ -66,8 +67,10 @@
  <div id="gift-stage" class="gift-stage"></div>
  <div id="share-controls" class="share-controls"><button class="secondary" id="replay">Повторить открытие</button><button class="primary" id="share">Демо-ссылка <span>↗</span></button></div>
  <div id="share-box" class="share-box" hidden><label for="share-url">Текстовая демо-ссылка</label><div><input id="share-url" readonly><button class="secondary" id="copy">Копировать</button></div><p class="note">Любой, у кого есть ссылка, увидит текст и имена. Фото и музыка остаются в предпросмотре. Используй вымышленные данные.</p><p id="copy-status" role="status" class="note"></p></div>
+ <div id="quick-publish" hidden></div>
 </section>
 <section id="stories" class="workspace wrap" aria-label="Истории POSLANIE" hidden></section>
+<section id="publication" class="workspace wrap" aria-label="Опубликованный подарок" hidden></section>
 <p id="route-status" class="wrap note" role="status"></p>
 </main>
 </body></html>

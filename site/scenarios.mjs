@@ -33,7 +33,7 @@ export function resolveArt(id) {
 
 export function artSource(id) {
   const name=resolveArt(id);
-  return name?'assets/art/'+name+'.webp':'';
+  return name?(globalThis.__POSLANIE_OFFLINE_ART__?.[name]||'assets/art/'+name+'.webp'):'';
 }
 
 const field = (key, label, kind = 'text', rules = {}) => ({key, label, kind, ...rules});

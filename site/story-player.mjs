@@ -94,8 +94,8 @@ function externalLink(label,value) {
   return link;
 }
 
-export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId='',onExit=()=>{},onComplete=()=>{}}={}) {
-  const scenes=draft.scenes.filter(s=>!s.hidden).filter(s=>!sceneId || s.id===sceneId);
+export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId='',onExit=()=>{},onComplete=()=>{},exitLabel='',contextLabel='',openedGift=false}={}) {
+  const scenes=draft.scenes.filter(s=>!s.hidden && (!openedGift || s.type!=='countdown')).filter(s=>!sceneId || s.id===sceneId);
   let index=0;
   let timer=0;
   const progress=new Map();
@@ -104,7 +104,7 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
   shell.classList.add('story-theme-'+theme);
   if(draft.motion==='quiet' || (navigator.deviceMemory && navigator.deviceMemory<=2)) shell.classList.add('story-no-motion');
   const bar=node('div','','story-player-bar');
-  bar.append(button(demo?'← К шаблону':'← К редактору',onExit),node('span',demo?'Готовое демо':'Локальный предпросмотр','story-muted'));
+  bar.append(button(exitLabel||(demo?'← К шаблону':'← К редактору'),onExit),node('span',contextLabel||(demo?'Готовое демо':'Локальный предпросмотр'),'story-muted'));
   const stage=node('section','','story-stage');
   const nav=node('div','','story-controls');
   shell.append(bar,stage,nav);

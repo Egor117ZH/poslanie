@@ -1,0 +1,28 @@
+[Unit]
+Description=POSLANIE synthetic-gift storage pilot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=poslanie-storage
+StateDirectoryMode=0700
+WorkingDirectory=/opt/poslanie-storage/current/server
+Environment=PATH=/usr/local/bin:/usr/bin
+EnvironmentFile=/etc/poslanie/storage.env
+ExecStart=/usr/bin/env node main.mjs
+Restart=on-failure
+RestartSec=10s
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=600M
+
+[Install]
+WantedBy=multi-user.target

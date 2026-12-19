@@ -4,6 +4,7 @@ import {
 } from './scenarios.mjs';
 import {node,button,artTile,mountStoryPlayer} from './story-player.mjs';
 import {readStory,saveStory,prepareAsset,fileHints} from './story-storage.mjs';
+import {offerPublication} from './publication.mjs';
 
 const settings=[
   {key:'title',label:'Название подарка',max:100},
@@ -521,7 +522,12 @@ export function mountStoryStudio(catalog,workspace,{show,home}) {
         if(!issues.length && !draft.previewed) panel.append(node('p','Пройди предпросмотр до финала, чтобы подтвердить результат.','story-muted'));
         controls.append(preview,done);
         panel.append(controls);
-        if(confirmed || draft.confirmed) panel.append(node('p','Результат сохранён как локальный черновик.','story-muted'));
+        if(confirmed || draft.confirmed) {
+          panel.append(node('p','Результат сохранён как локальный черновик.','story-muted'));
+          const publish=node('div');
+          panel.append(publish);
+          queueMicrotask(()=>offerPublication(publish,()=>({draft:structuredClone(draft),assets:new Map(assets)})));
+        }
       }
     }
     const actions=node('div','','story-controls story-editor-footer');

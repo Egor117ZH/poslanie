@@ -289,3 +289,24 @@
   .story-item-list,.story-item {padding:7px}
 }
 @media(prefers-reduced-motion:reduce) {.story-particles{display:none}}
+
+.publication-message {
+  max-width:860px;margin:26px auto;padding:clamp(20px,5vw,47px);
+  border:1px solid var(--story-line);border-radius:24px;
+  background:radial-gradient(ellipse at 80% 0%,#67434e,transparent 65%),#191722;
+  box-shadow:0 20px 55px #08080d66;
+}
+.publication-message h1 {margin:0 0 15px;font:500 clamp(31px,6.6vw,58px)/1.07 var(--serif)}
+.publication-message>.story-button {margin:6px 8px 0 0}
+.publication-message p {line-height:1.55}
+.publication-message .publication-data {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;overflow-wrap:anywhere}
+.publication-data dd {margin:0;color:var(--story-muted)}
+.publication-entry summary {cursor:pointer;min-height:44px;padding-block:10px;font-weight:650}
+.publication-entry input[readonly] {overflow:hidden;text-overflow:ellipsis}
+.publication-links {max-width:860px;margin:18px auto;padding:12px 16px;border:1px solid var(--story-line);border-radius:12px;background:#1a1926}
+.publication-link {margin-bottom:10px}
+.publication-status-line {color:var(--story-muted);overflow-wrap:anywhere}
+.publication-status-line:empty {display:none}
+.publication-downloads {display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.publication-downloads .publication-status-line {flex:1 0 100%;margin:0}
+.publication-danger {border-color:#e5a099;color:#ffcecb}

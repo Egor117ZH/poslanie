@@ -1,0 +1,21 @@
+{
+  "name": "poslanie-storage",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node main.mjs",
+    "test": "node --test storage.test.mjs",
+    "smoke:timeweb": "node smoke-timeweb.mjs"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.900.0",
+    "@aws-sdk/s3-request-presigner": "^3.900.0",
+    "esbuild": "^0.27.0",
+    "fflate": "^0.8.2",
+    "pdfkit": "^0.17.2",
+    "sharp": "^0.34.5"
+  }
+}
