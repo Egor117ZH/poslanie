@@ -10,11 +10,11 @@
 | MerchantLogin | Идентификатор магазина из технических настроек. Сверить предполагаемый `poslanie_store_2026` |
 | Алгоритм | SHA-256 |
 | ResultURL | `https://poslanie.store/api/storage/payments/robokassa/result`, POST |
-| SuccessURL | `https://poslanie.store/payment-return.html?result=success`, GET |
-| FailURL | `https://poslanie.store/payment-return.html?result=fail`, GET |
+| SuccessURL | `https://poslanie.store/payment-return.html`, GET |
+| FailURL | `https://poslanie.store/payment-return.html`, GET |
 | Пароли | Разные тестовые пароли №1 и №2, отдельные от боевых |
 
-Маршрут ResultURL попадает в существующий прокси Caddy `/api/storage/*`. Развернуть сервер и статические файлы одного коммита до внешней проверки. SuccessURL и FailURL показывают инструкцию возврата к заказу. Для проверки конкретного заказа используется сохранённая личная ссылка с секретом во фрагменте.
+Маршрут ResultURL попадает в существующий прокси Caddy `/api/storage/*`. Развернуть сервер и статические файлы одного коммита до внешней проверки. Для GET указывайте SuccessURL и FailURL без строки запроса. Обе ссылки ведут на общую инструкцию возврата к заказу. Для проверки конкретного заказа используется сохранённая личная ссылка с секретом во фрагменте.
 
 ## Защищённое окружение
 
