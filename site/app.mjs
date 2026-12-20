@@ -1,6 +1,7 @@
 import { TEMPLATES, normalizeDraft, encodeGift, decodeGift } from './gift.mjs';
 import {mountStoryStudio} from './story-studio.mjs';
 import {newScene} from './scenarios.mjs';
+import {musicControl} from './story-player.mjs';
 import {offerPublication,publicationRoutes} from './publication.mjs';
 const $=id=>document.getElementById(id);
 const sections=['landing','story-catalog','builder','preview','stories','publication'];
@@ -20,6 +21,7 @@ function artwork(template,src){
  return img;
 }
 function show(section,scroll=true){
+ if(section!=='preview')$('gift-stage').querySelector('audio')?.pause();
  if(section!=='stories')studio?.leave();
  if(section!=='publication')publication?.leave();
  for(const id of sections)$(id).hidden=id!==section;
@@ -32,7 +34,7 @@ function step(n){
 function home(focus=false){
  if(location.hash)history.replaceState(null,'',location.pathname+location.search);
  receivedGift=null;
- $('gift-stage').replaceChildren();show('landing');
+ show('landing');$('gift-stage').replaceChildren();
  if(focus)$('story-start').focus({preventScroll:true});
 }
 function focusHeading(heading){
@@ -145,6 +147,7 @@ function renderCover(){
  const cover=document.createElement('div');cover.className='gift-cover';
  const inner=document.createElement('div');inner.className='gift-cover-inner';
  inner.append(text('div',t.symbol,'gift-symbol'),text('h2',d.recipient?'Для '+d.recipient:t.title),text('p',d.sender?'От '+d.sender:'Кто-то хочет подарить тебе улыбку.'),makeButton('Открыть подарок',renderReveal));
+ stage.querySelector('audio')?.pause();
  cover.append(inner);stage.replaceChildren(cover);
 }
 function renderReveal(){
@@ -152,6 +155,7 @@ function renderReveal(){
  const t=TEMPLATES[d.template],reveal=document.createElement('div');reveal.className='gift-reveal';
  reveal.append(text('h2',t.title));
  if(d.recipient)reveal.append(text('p',d.recipient));
+ if(!receivedGift&&music)reveal.append(musicControl(music.url).control);
  const photo=document.createElement('div');photo.className='photo-wrap';
  const gallery=receivedGift?[]:photos;
  const paint=()=>photo.replaceChildren(artwork(d.template,gallery[photoIndex]?.url));
@@ -166,7 +170,6 @@ function renderReveal(){
  }
  reveal.append(text('p',d.message||t.defaultMessage,'gift-message'));
  if(d.sender)reveal.append(text('p','С теплом, '+d.sender,'gift-from'));
- if(!receivedGift&&music){const audio=document.createElement('audio');audio.controls=true;audio.src=music.url;audio.preload='metadata';reveal.append(audio);}
  $('gift-stage').replaceChildren(reveal);
 }
 function openShare(){

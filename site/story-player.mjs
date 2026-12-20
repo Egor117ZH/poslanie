@@ -14,6 +14,47 @@ export function button(text,action,className='story-button') {
   return element;
 }
 
+export function musicControl(src) {
+  const control=node('div','','story-music');
+  const audio=node('audio');
+  audio.controls=true;
+  audio.preload='none';
+  audio.src=src;
+  audio.setAttribute('aria-label','Музыка подарка');
+  const status=node('p','','story-music-status');
+  status.setAttribute('role','status');
+  const icon=node('span','','story-music-icon');
+  icon.setAttribute('aria-hidden','true');
+  icon.append(node('i'),node('i'),node('i'));
+  const label=node('span','Включить музыку');
+  const toggle=button('',async()=>{
+    status.textContent='';
+    if(!audio.paused) {audio.pause();return;}
+    try {await audio.play();}
+    catch(error) {
+      if(error.name!=='AbortError'&&!audio.error)status.textContent='Не удалось включить музыку. Попробуй ещё раз.';
+    }
+  },'story-music-toggle');
+  toggle.append(icon,label);
+  const options=node('details','','story-music-options');
+  const summary=node('summary','···');
+  summary.setAttribute('aria-label','Настройки воспроизведения');
+  options.append(summary,audio);
+  const sync=()=>{
+    control.dataset.playing=String(!audio.paused&&!audio.ended);
+    label.textContent=control.dataset.playing==='true'?'Пауза музыки':'Включить музыку';
+  };
+  for(const event of ['play','pause','ended'])audio.addEventListener(event,sync);
+  audio.addEventListener('error',()=>{
+    sync();
+    status.textContent='Музыка недоступна.';
+    toggle.disabled=true;
+    options.open=false;
+  });
+  control.append(toggle,options,status);
+  return {control,audio};
+}
+
 export function artTile(art) {
   const element=node('img','','story-art');
   element.src=artSource(art);
@@ -109,15 +150,9 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
   const nav=node('div','','story-controls');
   shell.append(bar,stage,nav);
   const track=assetUrl(draft.musicAssetId);
-  const audio=track?node('audio'):null;
-  if(audio) {
-    audio.controls=true;
-    audio.preload='none';
-    audio.src=track;
-    audio.setAttribute('aria-label','Музыка подарка');
-    audio.addEventListener('error',()=>audio.replaceWith(node('p','Музыка недоступна в этом браузере.','story-muted')));
-    bar.append(audio);
-  }
+  const music=track?musicControl(track):null;
+  const audio=music?.audio;
+  if(music)bar.append(music.control);
   host.replaceChildren(shell);
 
   function go(target) {
@@ -144,7 +179,7 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
     const props=scene.props;
     const heading=node('h2',scene.type==='opening'?draft.title:scene.title,'story-stage-heading');
     heading.tabIndex=-1;
-    const body=node('div','','story-stage-body');
+    const body=node('div','','story-stage-body story-scene-'+scene.type);
     if(scene.transition==='none') body.classList.add('story-no-motion');
     if(scene.transition==='slide') body.classList.add('story-stage-slide');
     stage.append(heading,body);
@@ -198,7 +233,7 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
       body.append(counter);
       const active=items.find(item=>item.id===state.active);
       if(active) {
-        const card=node('div','','story-inset story-open-card');
+        const card=node('div','','story-inset story-open-card story-open-'+style);
         card.tabIndex=-1;
         card.append(node('h3',active.title));
         visual(card,active,assetUrl);
@@ -320,6 +355,7 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
       }
       case 'scratch': {
         const wrapper=node('div','','story-window story-theme-'+props.color);
+        if(state.finished)wrapper.classList.add('story-window-open');
         visual(wrapper,props,assetUrl);
         body.append(wrapper);
         const reveal=()=>{state.finished=true;draw('.story-wishes');};

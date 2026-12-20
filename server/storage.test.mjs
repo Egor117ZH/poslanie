@@ -15,7 +15,10 @@ import {ROOT,timewebS3} from './s3.mjs';
 import {newScene,sampleDraft} from '../site/scenarios.mjs';
 import {DAY,HOUR} from './config.mjs';
 
-const silentWav=Buffer.from('UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQIAAACAgA==','base64');
+const silentWav=Buffer.alloc(44+8000*8,128);
+Buffer.from('UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQIAAACAgA==','base64').copy(silentWav);
+silentWav.writeUInt32LE(silentWav.length-8,4);
+silentWav.writeUInt32LE(silentWav.length-44,40);
 
 async function listen(server) {
   server.listen(0,'127.0.0.1');
@@ -75,7 +78,7 @@ function fakeBucket() {
   return {server,values,hasSignedGet:()=>sawSignedGet,failNextDelete:()=>{temporaryError=true;},publicBucket:()=>{publicAcl=true;}};
 }
 
-function giftUpload({now,locked=false,download=false,testOnly=true,photoBytes,musicBytes}) {
+function giftUpload({now,locked=false,download=false,testOnly=true,photoBytes,musicBytes,retentionDays=3,linkHours=3}) {
   const draft=sampleDraft('love-film');
   draft.title='История для теста';
   draft.recipient='Вымышленный персонаж';
@@ -85,7 +88,7 @@ function giftUpload({now,locked=false,download=false,testOnly=true,photoBytes,mu
     localTime:new Date(now+HOUR).toISOString().slice(0,16),timeZone:'UTC',text:'Это тестовый отсчёт',
   }}));
   const form=new FormData();
-  form.set('document',JSON.stringify({draft,retentionDays:3,linkHours:3,testOnly,downloads:download}));
+  form.set('document',JSON.stringify({draft,retentionDays,linkHours,testOnly,downloads:download}));
   if(photoBytes)form.set('asset:test-photo',new Blob([photoBytes],{type:'image/jpeg'}),'synthetic.jpg');
   if(musicBytes)form.set('asset:test-audio',new Blob([musicBytes],{type:'audio/wav'}),'synthetic.wav');
   return form;
@@ -102,10 +105,18 @@ async function verifyOffline(bytes) {
     await page.context().setOffline(true);
     await page.setContent(bytes.toString('utf8'));
     await page.getByRole('heading',{name:'История для теста'}).waitFor();
-    assert.ok(await page.locator('audio').evaluate(audio=>audio.src.startsWith('data:audio/wav')));
+    assert.ok(await page.locator('audio').evaluate(audio=>audio.paused&&audio.src.startsWith('data:audio/wav')));
+    await page.getByRole('button',{name:'Включить музыку',exact:true}).click();
+    await page.getByRole('button',{name:'Пауза музыки',exact:true}).waitFor();
+    assert.equal(await page.locator('audio').evaluate(audio=>audio.paused),false);
     await page.locator('.story-visual img').first().evaluate(img=>img.decode());
+    assert.equal(await page.locator('.story-visual img').first().evaluate(img=>getComputedStyle(img).animationName),'story-screen-focus');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await page.locator('.story-visual img').first().evaluate(img=>getComputedStyle(img).animationName),'none');
     await page.getByRole('button',{name:'Начать историю',exact:true}).click();
     await page.getByRole('heading',{name:'Первый кадр'}).waitFor();
+    await page.getByRole('button',{name:'Пауза музыки',exact:true}).click();
+    await page.getByRole('button',{name:'Включить музыку',exact:true}).waitFor();
     await page.getByRole('button',{name:'Далее →',exact:true}).click();
     await page.getByRole('button',{name:'Следующая сцена →',exact:true}).click();
     await page.getByRole('heading',{name:'Главное',exact:true}).waitFor();
@@ -145,6 +156,13 @@ async function verifyBrowserUI(api,config,fake) {
     await author.locator('#photos').setInputFiles('site/assets/art/quick-winter.webp');
     await author.getByRole('button',{name:'Предпросмотр'}).click();
     await author.getByText('Опубликовать тестовый подарок',{exact:true}).click();
+    const storageDays=author.getByLabel('Срок хранения',{exact:true});
+    const publishLinkDays=author.getByLabel('Срок действия ссылки',{exact:true});
+    assert.equal(await storageDays.inputValue(),'30');
+    assert.equal(await publishLinkDays.inputValue(),'30');
+    await storageDays.selectOption('14');
+    assert.equal(await publishLinkDays.locator('option').count(),14);
+    await publishLinkDays.selectOption('7');
     await author.getByLabel('Код пилота').fill(config.pilotToken);
     await author.getByLabel('Все данные в подарке вымышленные').check();
     await author.getByRole('button',{name:'Сохранить подарок в хранилище'}).click();
@@ -158,12 +176,24 @@ async function verifyBrowserUI(api,config,fake) {
     await receiver.getByRole('button',{name:'Следующая сцена →',exact:true}).click();
     await receiver.getByText('Яркого синтетического теста!',{exact:true}).waitFor();
     await author.goto(owner);
+    await author.getByRole('heading',{name:'Хранение',exact:true}).waitFor();
+    await author.getByRole('combobox',{name:'Срок хранения',exact:true}).selectOption('10');
+    await author.getByRole('button',{name:'Сохранить настройки',exact:true}).click();
+    await author.getByText('Настройки сохранены.',{exact:true}).waitFor();
+    const linkDays=author.getByLabel('Новый срок ссылки',{exact:true});
+    assert.equal(await linkDays.locator('option').count(),10);
+    await linkDays.selectOption('4');
+    await author.getByRole('button',{name:'Сохранить срок ссылки',exact:true}).click();
+    await author.getByText('Срок ссылки изменён. Получатель может открыть подарок по той же ссылке.',{exact:true}).waitFor();
+    assert.equal(await author.locator('#publication').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+    await receiver.reload();
+    await receiver.getByRole('button',{name:'Открыть подарок',exact:true}).waitFor();
     await author.getByRole('button',{name:'Отозвать ссылку',exact:true}).click();
     await author.getByText('Ссылка отозвана.',{exact:true}).waitFor();
     await receiver.reload();
     await receiver.getByRole('heading',{name:'Ссылка больше не действует',exact:true}).waitFor();
     await author.getByRole('button',{name:'Создать новую ссылку',exact:true}).click();
-    await author.getByText('Новая ссылка создана. Старая отозвана.',{exact:true}).waitFor();
+    await author.getByText('Новая ссылка создана.',{exact:true}).waitFor();
     const renewed=await author.locator('#publication').getByLabel('Ссылка получателя',{exact:true}).inputValue();
     assert.notEqual(renewed,publicLink);
     await receiver.goto(renewed);
@@ -230,6 +260,7 @@ test('pilot uploads and compresses a gift, gates media and exports, revokes link
     assert.equal((await req('/download/html',created.link)).status,425);
     assert.equal((await req('/download/html?owner=1',created.owner)).status,425);
     assert.equal((await req('/manage',created.link)).status,404);
+    assert.equal((await req('/manage/link',created.owner,{linkHours:1})).status,422);
     r=await req('/manage',created.owner);
     assert.equal((await r.json()).downloads,false);
     assert.equal(fake.hasSignedGet(),false);
@@ -296,6 +327,38 @@ test('pilot uploads and compresses a gift, gates media and exports, revokes link
     await api.sweep();
     assert.equal(fake.values.size,0);
     assert.equal((await(await req('/manage',other.owner)).json()).state,'removed');
+    r=await req('/gifts',config.pilotToken,giftUpload({now,retentionDays:30,linkHours:721}));
+    assert.equal(r.status,422);
+    assert.equal((await r.json()).code,'link_ttl');
+    r=await req('/gifts',config.pilotToken,giftUpload({now,retentionDays:30,linkHours:720}));
+    assert.equal(r.status,201);
+    const longGift=await r.json();
+    assert.equal(Date.parse(longGift.storageExpiresAt),now+30*DAY);
+    assert.equal(longGift.linkExpiresAt,longGift.storageExpiresAt);
+    now+=DAY;
+    r=await req('/manage/link',longGift.owner,{linkHours:721});
+    assert.equal(r.status,422);
+    r=await req('/manage/link',longGift.owner,{linkHours:24});
+    assert.equal(r.status,200);
+    const updated=await r.json();
+    assert.equal(updated.link,null);
+    assert.equal(Date.parse(updated.linkExpiresAt),now+DAY);
+    assert.equal((await req('/view',longGift.link)).status,200);
+    now+=DAY;
+    assert.equal((await req('/view',longGift.link)).status,410);
+    assert.equal((await req('/manage/link',longGift.owner,{linkHours:720})).status,410);
+    r=await req('/manage/rotate',longGift.owner,{linkHours:720});
+    assert.equal(r.status,200);
+    const replaced=await r.json();
+    assert.equal(replaced.linkExpiresAt,longGift.storageExpiresAt);
+    r=await req('/manage/settings',longGift.owner,{retentionDays:5,downloads:false});
+    const shortened=await r.json();
+    assert.equal(Date.parse(shortened.storageExpiresAt),now+3*DAY);
+    assert.equal(shortened.linkExpiresAt,shortened.storageExpiresAt);
+    now+=3*DAY;
+    await api.sweep();
+    assert.equal((await req('/view',replaced.link)).status,410);
+    assert.equal(fake.values.size,0);
     assert.ok([...fake.values.keys()].every(key=>key.startsWith(ROOT)));
     await verifyBrowserUI(api,config,fake);
     fake.publicBucket();

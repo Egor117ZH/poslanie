@@ -28,6 +28,7 @@ function ownerState(row,linkInfo,now) {
   return {
     active:row.state==='ready'&&row.expires>now, state:row.state,
     createdAt:iso(row.created),storageExpiresAt:iso(row.expires),opensAt:iso(row.opens),
+    remainingStorageDays:Math.max(0,Math.ceil((row.expires-now)/DAY)),
     linkExpiresAt:linkInfo?.expires>now?iso(linkInfo.expires):null,
     retentionDays:Math.round((row.expires-row.created)/DAY),downloads:Boolean(row.downloads),
   };
@@ -201,13 +202,8 @@ export function createApi({config,index,storage,clock=Date.now,log=console}) {
 
   async function operate(request,response,token,action) {
     assertOrigin(request);
-    const input=['rotate','settings'].includes(action)?await readJson(request):{};
+    const input=['rotate','link','settings'].includes(action)?await readJson(request):{};
     const now=clock();
-    if(action==='rotate') {
-      const gift=index.owner(token);
-      const {linkUntil}=life(input,now,gift.expires);
-      if(gift.opens!==null&&gift.opens>=linkUntil)throw new ApiError(422,'link_before_open','Ссылка должна действовать после открытия подарка.');
-    }
     const row=index.manage(token,action,input,now);
     if(action==='delete'&&row.state==='deleting') {
       try {await clean(row.id);json(response,200,{state:'removed'});}
@@ -227,14 +223,14 @@ export function createApi({config,index,storage,clock=Date.now,log=console}) {
       const path=url.pathname;
       const method=request.method;
       const token=bearer(request);
-      if(method==='GET'&&path===API+'/status')json(response,200,{pilot:true,maxRetentionDays:LIMITS.retentionDays,maxLinkHours:LIMITS.linkHours});
+      if(method==='GET'&&path===API+'/status')json(response,200,{pilot:true,maxRetentionDays:LIMITS.retentionDays,maxLinkHours:LIMITS.linkHours,canUpdateLink:true});
       else if(method==='POST'&&path===API+'/gifts')await publish(request,response,token);
       else if(method==='GET'&&path===API+'/view')await serveView(response,token);
       else if(method==='GET'&&path===API+'/media')await serveMedia(request,response,url);
       else if(method==='GET'&&path===API+'/manage'){
         const gift=index.owner(token);
         json(response,200,ownerState(gift,index.linkInfo(gift.id),clock()));
-      } else if(method==='POST'&&[API+'/manage/rotate',API+'/manage/revoke',API+'/manage/settings',API+'/manage/delete'].includes(path))
+      } else if(method==='POST'&&[API+'/manage/rotate',API+'/manage/link',API+'/manage/revoke',API+'/manage/settings',API+'/manage/delete'].includes(path))
         await operate(request,response,token,path.split('/').at(-1));
       else if(method==='GET'&&path.startsWith(API+'/download/'))await download(response,token,path.slice((API+'/download/').length),url.searchParams.get('owner')==='1');
       else throw missing();

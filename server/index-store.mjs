@@ -14,7 +14,7 @@ export function life(input,now,expires=null) {
   const days=input.retentionDays;
   const hours=input.linkHours;
   if(expires===null && (!Number.isInteger(days)||days<1||days>LIMITS.retentionDays)) throw new ApiError(422,'retention','Укажи срок хранения от 1 до 30 дней.');
-  if(!Number.isInteger(hours)||hours<1||hours>LIMITS.linkHours) throw new ApiError(422,'link_ttl','Укажи срок ссылки от 1 до 168 часов.');
+  if(!Number.isInteger(hours)||hours<1||hours>LIMITS.linkHours) throw new ApiError(422,'link_ttl','Укажи срок ссылки от 1 до '+LIMITS.linkHours+' часов.');
   const until=expires??(now+days*DAY);
   if(until<=now) throw expired();
   return {until,linkUntil:Math.min(now+hours*HOUR,until)};
@@ -92,7 +92,15 @@ export function openIndex(path) {
         sql('UPDATE links SET expires=MIN(expires,?) WHERE gift_id=?',until,gift.id);
       }
       if(action==='revoke') sql('UPDATE links SET revoked=1 WHERE gift_id=?',gift.id);
-      const link=action==='rotate'?newLink(gift.id,life(input,now,gift.expires).linkUntil):null;
+      let link=null;
+      if(action==='link'||action==='rotate') {
+        const {linkUntil}=life(input,now,gift.expires);
+        if(gift.opens!==null&&gift.opens>=linkUntil) throw new ApiError(422,'link_before_open','Ссылка должна действовать после открытия подарка.');
+        if(action==='rotate') link=newLink(gift.id,linkUntil);
+        else if(sql('UPDATE links SET expires=? WHERE gift_id=? AND revoked=0 AND expires>?',linkUntil,gift.id,now).changes!==1) {
+          throw new ApiError(410,'expired','Эта ссылка больше не действует. Создай новую ссылку.');
+        }
+      }
       return {...owner(token),link};
     });
   }

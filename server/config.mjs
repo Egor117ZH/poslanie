@@ -1,7 +1,9 @@
+const MAX_GIFT_DAYS=30;
+
 export const LIMITS=Object.freeze({
   request:28*1024*1024, document:96*1024, image:8*1024*1024, audio:15*1024*1024,
   assets:18, total:24*1024*1024, pixels:24000000,
-  retentionDays:30, linkHours:168, maxPilotGifts:40,
+  retentionDays:MAX_GIFT_DAYS, linkHours:MAX_GIFT_DAYS*24, maxPilotGifts:40,
 });
 export const HOUR=3600000;
 export const DAY=24*HOUR;

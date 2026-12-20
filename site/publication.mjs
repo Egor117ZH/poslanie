@@ -2,6 +2,9 @@ import {draftAssets} from './scenarios.mjs';
 import {node,button,mountStoryPlayer} from './story-player.mjs';
 
 const API='/api/storage';
+const HOURS_PER_DAY=24;
+const pluralDays=new Intl.PluralRules('ru-RU');
+const dayLabels={one:'день',few:'дня',many:'дней',other:'дня'};
 const valid=value=>/^[A-Za-z0-9_-]{43}$/.test(value);
 const fileTypes=[
   ['html','Скачать интерактивный HTML'],
@@ -46,6 +49,29 @@ function field(label,type,value,extra={}) {
   Object.assign(input,extra);
   wrap.append(node('span',label),input);
   return {wrap,input};
+}
+
+function dayField(label,max,selected=max) {
+  const wrap=node('label','','story-field');
+  const input=node('select');
+  input.setAttribute('aria-label',label);
+  function setMax(limit,value=Number(input.value)) {
+    const options=Array.from({length:limit},(_,index)=>{
+      const days=index+1;
+      const option=node('option',days+' '+dayLabels[pluralDays.select(days)]);
+      option.value=String(days);
+      return option;
+    });
+    input.replaceChildren(...options);
+    input.value=String(Math.min(value,limit));
+  }
+  setMax(max,selected);
+  wrap.append(node('span',label),input);
+  return {wrap,input,setMax};
+}
+
+function dayLimits(available) {
+  return {storage:available?.maxRetentionDays??30,link:Math.floor((available?.maxLinkHours??168)/HOURS_PER_DAY)};
 }
 
 function submitButton(label) {
@@ -96,18 +122,23 @@ export async function offerPublication(host,getContent) {
   panel.append(node('summary','Опубликовать тестовый подарок'));
   const form=node('form');
   const code=field('Код пилота','password','',{required:true,autocomplete:'off',pattern:'[A-Fa-f0-9]{64}'});
-  const days=field('Срок хранения, дней','number',7,{min:1,max:available.maxRetentionDays,required:true});
-  const hours=field('Срок действия ссылки, часов','number',72,{min:1,max:available.maxLinkHours,required:true});
+  const limits=dayLimits(available);
+  const days=dayField('Срок хранения',limits.storage);
+  const linkDays=dayField('Срок действия ссылки',Math.min(limits.storage,limits.link));
+  days.input.addEventListener('change',()=>linkDays.setMax(Math.min(Number(days.input.value),limits.link)));
+  const terms=node('div','','publication-terms');
+  terms.append(days.wrap,linkDays.wrap);
   const downloads=field('Разрешить получателю скачивание','checkbox',true);
   const synthetic=field('Все данные в подарке вымышленные','checkbox',false,{required:true});
   const status=statusLine();
   const output=node('div');
   form.append(node('p','Пилот для вымышленных имён, текстов и изображений.','story-muted'),
-    code.wrap,days.wrap,hours.wrap,downloads.wrap,synthetic.wrap,submitButton('Сохранить подарок в хранилище'),status);
+    code.wrap,terms,node('p','Оба срока начинаются с публикации. Ссылка действует в пределах срока хранения.','story-muted publication-help'),
+    downloads.wrap,synthetic.wrap,submitButton('Сохранить подарок в хранилище'),status);
   formResult(form,async()=>{
     const {draft,assets}=await getContent();
     const upload=new FormData();
-    upload.set('document',JSON.stringify({draft,retentionDays:days.input.valueAsNumber,linkHours:hours.input.valueAsNumber,downloads:downloads.input.checked,testOnly:synthetic.input.checked}));
+    upload.set('document',JSON.stringify({draft,retentionDays:Number(days.input.value),linkHours:Number(linkDays.input.value)*HOURS_PER_DAY,downloads:downloads.input.checked,testOnly:synthetic.input.checked}));
     for(const id of draftAssets(draft)) {
       const file=assets.get(id);
       if(!file?.blob)throw new Error('В черновике не найден файл. Добавь его заново или убери.');
@@ -196,71 +227,103 @@ export function publicationRoutes(host,{show,home,catalog}) {
     if(!valid(token)) {statusPage('missing');return;}
     message('Управление подарком','Проверяю доступ.');
     try {
-      const state=await call('/manage',{token});
+      const [state,available]=await Promise.all([call('/manage',{token}),enabled()]);
       if(current!==sequence)return;
-      dashboard(token,state,current);
+      dashboard(token,state,available,current);
     } catch(error) {
       if(current===sequence)statusPage(error.status===404?'missing':'unavailable');
     }
   }
 
-  function dashboard(token,state,current,statusText='') {
+  function dashboard(token,state,available,current,statusText='',recipientLink='') {
     if(current!==sequence)return;
-    const block=message('Управление подарком','Тестовый режим. Доступ даёт личная ссылка управления.');
+    const block=message('Управление подарком','Личная ссылка открывает эту панель. Отправляй получателю только ссылку на подарок.');
     block.classList.add('publication-dashboard');
-    block.append(button('На главную',home));
     if(!state.active) {
-      const message=state.state==='deleting'?'Доступ закрыт. Файлы удаляются из хранилища.':
+      const detail=state.state==='deleting'?'Доступ закрыт. Файлы удаляются из хранилища.':
         state.state==='removed'?'Подарок удалён.':'Срок хранения подарка закончился.';
-      block.append(node('p',message,'story-muted'));
+      block.append(node('p',detail,'story-muted'),button('На главную',home));
       return;
     }
-    const data=node('dl','','publication-data');
-    for(const [label,value] of [
-      ['Хранится до',date(state.storageExpiresAt)],
-      ['Действующая ссылка до',state.linkExpiresAt?date(state.linkExpiresAt):'Ссылка не действует'],
-      ['Откроется',state.opensAt?date(state.opensAt):'Уже доступен'],
-    ]) data.append(node('dt',label),node('dd',value));
-    block.append(data);
-    const status=statusLine();
-    status.textContent=statusText;
+    const dates=node('dl','','publication-data');
+    const deadlines=[
+      ['Подарок хранится до',date(state.storageExpiresAt)],
+      ['Доступ по ссылке',state.linkExpiresAt?'До '+date(state.linkExpiresAt):'Ссылка закрыта'],
+    ];
+    if(state.opensAt)deadlines.push(['Дата открытия',date(state.opensAt)]);
+    for(const [label,value] of deadlines) {
+      const item=node('div');
+      item.append(node('dt',label),node('dd',value));
+      dates.append(item);
+    }
+    block.append(dates);
+    if(statusText) {
+      const notice=statusLine();
+      notice.classList.add('publication-notice');
+      notice.textContent=statusText;
+      notice.tabIndex=-1;
+      block.append(notice);
+      notice.focus();
+    }
 
-    const settings=node('form','','story-form');
-    const retention=field('Срок хранения с даты публикации, дней','number',state.retentionDays,{min:1,max:30,required:true});
+    async function update(action,body,success,status) {
+      const controls=[...block.querySelectorAll('button:enabled,input:enabled,select:enabled')];
+      for(const control of controls)control.disabled=true;
+      status.textContent='Сохраняем изменения…';
+      try {
+        const next=await call('/manage/'+action,{token,method:'POST',body});
+        dashboard(token,next,available,current,success,next.link||(action==='revoke'?'':recipientLink));
+      } catch(error) {
+        status.textContent=error.message;
+      } finally {
+        for(const control of controls)control.disabled=false;
+      }
+    }
+
+    const limits=dayLimits(available);
+    const panels=node('div','','publication-panels');
+    const settings=node('form','','publication-card');
+    const retention=dayField('Срок хранения',limits.storage,state.retentionDays);
     const downloads=field('Разрешить получателю скачивание','checkbox',state.downloads);
-    settings.append(node('h2','Хранение и скачивание'),retention.wrap,downloads.wrap,submitButton('Сохранить настройки'));
-    formResult(settings,async()=>{
-      const next=await call('/manage/settings',{token,method:'POST',body:{retentionDays:retention.input.valueAsNumber,downloads:downloads.input.checked}});
-      dashboard(token,next,current,'Настройки сохранены.');
-    },status);
+    const settingsStatus=statusLine();
+    settings.append(node('h2','Хранение'),retention.wrap,
+      node('p','Срок считается с даты публикации. Когда он истечёт, подарок и его файлы удалятся.','story-muted publication-help'),
+      downloads.wrap,submitButton('Сохранить настройки'),settingsStatus);
+    settings.addEventListener('submit',event=>{
+      event.preventDefault();
+      void update('settings',{retentionDays:Number(retention.input.value),downloads:downloads.input.checked},'Настройки сохранены.',settingsStatus);
+    });
 
-    const renew=node('form','','story-form');
-    const hours=field('Срок новой ссылки, часов','number',72,{min:1,max:168,required:true});
-    renew.append(node('h2','Ссылка получателя'),hours.wrap,submitButton('Создать новую ссылку'));
-    formResult(renew,async()=>{
-      const next=await call('/manage/rotate',{token,method:'POST',body:{linkHours:hours.input.valueAsNumber}});
-      if(current!==sequence)return;
-      dashboard(token,next,current,'Новая ссылка создана. Старая отозвана.');
-      host.append(resultLinks(next));
-    },status);
-    if(state.linkExpiresAt)renew.append(button('Отозвать ссылку',async event=>{
-      event.currentTarget.disabled=true;
-      try {
-        const next=await call('/manage/revoke',{token,method:'POST'});
-        dashboard(token,next,current,'Ссылка отозвана.');
-      } catch(error) {status.textContent=error.message;event.target.disabled=false;}
-    }));
-    block.append(settings,renew);
-    if(!state.opensAt||Date.parse(state.opensAt)<=Date.now())block.append(exportButtons(token,true));
-    else block.append(node('p','Файлы для скачивания станут доступны после открытия подарка.','story-muted'));
-    block.append(button('Удалить подарок',async event=>{
+    const sharing=node('section','','publication-card');
+    const days=dayField('Новый срок ссылки',Math.max(1,Math.min(limits.link,state.remainingStorageDays??state.retentionDays)));
+    const linkStatus=statusLine();
+    const linkBody=()=>({linkHours:Number(days.input.value)*HOURS_PER_DAY});
+    const canUpdate=state.linkExpiresAt&&available?.canUpdateLink;
+    sharing.append(node('h2','Ссылка получателя'),days.wrap,
+      node('p','Срок начинается в момент сохранения или создания ссылки. Доступ закрывается не позднее окончания хранения.','story-muted publication-help'));
+    if(canUpdate)sharing.append(button('Сохранить срок ссылки',()=>update('link',linkBody(),'Срок ссылки изменён. Получатель может открыть подарок по той же ссылке.',linkStatus),'story-button story-accent'));
+    sharing.append(button('Создать новую ссылку',()=>{
+      if(state.linkExpiresAt&&!window.confirm('Создать новую ссылку? Текущая сразу перестанет действовать.'))return;
+      return update('rotate',linkBody(),state.linkExpiresAt?'Новая ссылка создана. Старая отозвана.':'Новая ссылка создана.',linkStatus);
+    },canUpdate?'story-button':'story-button story-accent'));
+    if(state.linkExpiresAt)sharing.append(button('Отозвать ссылку',()=>update('revoke',{},'Ссылка отозвана.',linkStatus)));
+    if(recipientLink)sharing.append(copyField('Ссылка получателя',urlFor('published',recipientLink)));
+    sharing.append(linkStatus);
+    panels.append(settings,sharing);
+    block.append(panels);
+
+    const exports=node('section','','publication-card');
+    exports.append(node('h2','Скачать подарок'));
+    if(!state.opensAt||Date.parse(state.opensAt)<=Date.now())exports.append(exportButtons(token,true));
+    else exports.append(node('p','Файлы для скачивания станут доступны после открытия подарка.','story-muted'));
+    block.append(exports);
+    const footer=node('div','','publication-footer');
+    const deleteStatus=statusLine();
+    footer.append(button('На главную',home),button('Удалить подарок',()=>{
       if(!window.confirm('Удалить подарок и связанные файлы из хранилища?'))return;
-      event.currentTarget.disabled=true;
-      try {
-        const next=await call('/manage/delete',{token,method:'POST'});
-        dashboard(token,next,current);
-      } catch(error) {status.textContent=error.message;event.target.disabled=false;}
-    },'story-button publication-danger'),status);
+      return update('delete',{},'',deleteStatus);
+    },'story-button publication-danger'),deleteStatus);
+    block.append(footer);
   }
 
   return {recipient,manager,leave};
