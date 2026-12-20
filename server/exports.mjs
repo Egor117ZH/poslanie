@@ -16,7 +16,7 @@ let runtime;
 
 function portableRuntime() {
   runtime??=Promise.all([
-    build({entryPoints:[file('./portable-entry.mjs')],platform:'browser',format:'iife',bundle:true,write:false,charset:'utf8',legalComments:'none'}),
+    build({entryPoints:[file('./portable-entry.mjs')],platform:'browser',format:'iife',bundle:true,write:false,charset:'utf8',legalComments:'inline'}),
     readFile(file('../site/styles.css'),'utf8'),
     readFile(file('../site/story.css'),'utf8'),
     readFile(file('../site/landing.css'),'utf8'),

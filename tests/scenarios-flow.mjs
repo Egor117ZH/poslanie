@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {setTimeout as delay} from 'node:timers/promises';
+import {join} from 'node:path';
 import {SCENARIOS} from '../site/scenarios.mjs';
 import {encodeGift} from '../site/gift.mjs';
 
@@ -17,6 +18,72 @@ async function horizontalFit(page,context) {
     viewportWidth:document.documentElement.clientWidth,
   }));
   assert.ok(size.documentWidth<=size.viewportWidth,context+' overflows: '+JSON.stringify(size));
+}
+
+async function checkMobileMotion() {
+  const phone=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'no-preference'});
+  const player=phone.locator('.story-player');
+  const images=process.env.POSLANIE_MOTION_SNAPSHOTS;
+  const capture=async name=>{
+    if(images)await player.screenshot({path:join(images,name+'.png')});
+  };
+  try {
+    await phone.goto(new URL('#demo=universal-words',base).href);
+    const flap=player.locator('.story-envelope-flap');
+    await flap.waitFor();
+    assert.equal(await flap.evaluate(el=>getComputedStyle(el).transform),'none');
+    await player.locator('.story-envelope-letter img').evaluate(image=>image.decode());
+    await capture('poslanie-envelope-mobile');
+    await player.getByRole('button',{name:'Открыть подарок',exact:true}).tap();
+    await phone.waitForFunction(()=>{
+      const flap=document.querySelector('.story-envelope-flap');
+      return flap&&getComputedStyle(flap).transform!=='none';
+    });
+    await phone.waitForFunction(()=>{
+      const letter=document.querySelector('.story-envelope-letter');
+      return letter&&getComputedStyle(letter).transform!=='none';
+    });
+    if(images) {
+      await player.evaluate(async shell=>{
+        const {gsap}=await import('/assets/gsap.min.mjs');
+        const [letter]=gsap.getTweensOf(shell.querySelector('.story-envelope-letter'));
+        letter.parent.pause().seek(.75);
+      });
+      await capture('poslanie-opening-mobile');
+      await player.evaluate(async shell=>{
+        const {gsap}=await import('/assets/gsap.min.mjs');
+        const [letter]=gsap.getTweensOf(shell.querySelector('.story-envelope-letter'));
+        letter.parent.play();
+      });
+    }
+    const outgoing=player.locator('.story-scene-outgoing');
+    await outgoing.waitFor({state:'attached'});
+    assert.equal(await outgoing.getAttribute('aria-hidden'),'true');
+    await outgoing.waitFor({state:'detached'});
+    assert.equal(await player.locator('.story-envelope').count(),0);
+    await horizontalFit(phone,'opening a letter at 390px');
+
+    await phone.goto(new URL('#demo=love-film',base).href);
+    await player.getByRole('button',{name:'Начать историю',exact:true}).tap();
+    await phone.waitForFunction(()=>{
+      const photo=document.querySelector('.story-scene-view:not(.story-scene-outgoing) .story-visual img');
+      return photo?.naturalWidth&&Number(photo.style.opacity)>0&&Number(photo.style.opacity)<.95;
+    });
+    await outgoing.waitFor({state:'detached'});
+    const photo=player.locator('.story-visual img');
+    await photo.evaluate(image=>image.decode());
+    await phone.waitForFunction(()=>document.querySelector('.story-visual img')?.style.opacity==='');
+    await capture('poslanie-photo-mobile');
+    await phone.setViewportSize({width:320,height:740});
+    await horizontalFit(phone,'photo scene at 320px');
+
+    await phone.emulateMedia({reducedMotion:'reduce'});
+    await phone.goto(new URL('#demo=universal-words',base).href);
+    await player.getByRole('button',{name:'Открыть подарок',exact:true}).tap();
+    assert.equal(await outgoing.count(),0);
+    assert.equal(await player.locator('.story-envelope').count(),0);
+    await horizontalFit(phone,'reduced motion at 320px');
+  } finally {await phone.close();}
 }
 
 async function playDemo(page,id) {
@@ -219,6 +286,8 @@ try {
   }
   await testEditor(page);
   console.log('PASS restore order, local photo, file validation, duplicate, delete and full preview');
+  await checkMobileMotion();
+  console.log('PASS mobile envelope, scene dissolve, photo reveal and reduced motion');
   const legacy=await browser.newPage({viewport:{width:1440,height:1000}});
   await legacy.goto(base);
   await horizontalFit(legacy,'desktop catalog');

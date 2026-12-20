@@ -1,4 +1,5 @@
 import {artSource, THEMES, matchesAnswer, safeLink, toUtc} from './scenarios.mjs';
+import {motionTimeline,openEnvelope,revealPhoto,transitionScene} from './story-motion.mjs';
 
 export function node(tag,text='',className='') {
   const element=document.createElement(tag);
@@ -88,6 +89,22 @@ function showArtwork(host,content,assetUrl) {
   if(content.photo || content.art) visual(host,content,assetUrl);
 }
 
+function envelopeArtwork(art) {
+  const envelope=node('div','','story-envelope');
+  envelope.setAttribute('aria-hidden','true');
+  const letter=node('div','','story-envelope-letter');
+  if(artSource(art))letter.append(artTile(art));
+  envelope.append(
+    node('div','','story-envelope-light'),
+    node('div','','story-envelope-back'),
+    letter,
+    node('div','','story-envelope-pocket'),
+    node('div','','story-envelope-flap'),
+    node('span','✦','story-envelope-seal'),
+  );
+  return envelope;
+}
+
 function motionEffect(host,type) {
   if(!['confetti','snow'].includes(type)) return;
   const backdrop=node('span','','story-particles story-particles-'+type);
@@ -155,9 +172,45 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
   if(music)bar.append(music.control);
   host.replaceChildren(shell);
 
+  const motionPreference=matchMedia('(prefers-reduced-motion: reduce)');
+  const photoMotions=new Set();
+  let sceneMotion=null,envelopeMotion=null;
+  const canAnimate=scene=>!motionPreference.matches&&!shell.classList.contains('story-no-motion')&&scene?.transition!=='none';
+
+  function finishMotion(event) {
+    if(!event.matches)return;
+    for(const animation of photoMotions)animation.progress(1);
+    sceneMotion?.progress(1);
+    envelopeMotion?.progress(1);
+  }
+  motionPreference.addEventListener('change',finishMotion);
+
   function go(target) {
+    sceneMotion?.progress(1);
+    envelopeMotion?.kill();
+    envelopeMotion=null;
+    const previous=stage.querySelector('.story-scene-view');
+    const transition=canAnimate(scenes[index])&&canAnimate(scenes[target])&&previous;
+    const frame=transition?{left:previous.offsetLeft,top:previous.offsetTop,width:previous.offsetWidth}:null;
+    const direction=Math.sign(target-index);
     index=target;
-    draw();
+    const incoming=draw();
+    if(frame&&incoming) {
+      previous.classList.add('story-scene-outgoing');
+      previous.inert=true;
+      previous.setAttribute('aria-hidden','true');
+      Object.assign(previous.style,{left:frame.left+'px',top:frame.top+'px',width:frame.width+'px'});
+      const light=node('div','','story-scene-light');
+      light.setAttribute('aria-hidden','true');
+      stage.append(previous,light);
+      const offset=scenes[index].transition==='slide'?direction*18:0;
+      sceneMotion=transitionScene(motionTimeline(),{outgoing:previous,incoming,light,offset});
+      sceneMotion.eventCallback('onComplete',()=>{
+        previous.remove();
+        light.remove();
+        sceneMotion=null;
+      }).play();
+    }
     shell.scrollIntoView({block:'start',behavior:'instant'});
   }
 
@@ -167,9 +220,12 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
     go(0);
   }
 
-  function draw(selector) {
+  function draw(selector,photoDirection=0) {
     clearInterval(timer);
     timer=0;
+    sceneMotion?.progress(1);
+    for(const animation of photoMotions)animation.kill();
+    photoMotions.clear();
     stage.replaceChildren();
     nav.replaceChildren();
     const scene=scenes[index];
@@ -181,8 +237,9 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
     heading.tabIndex=-1;
     const body=node('div','','story-stage-body story-scene-'+scene.type);
     if(scene.transition==='none') body.classList.add('story-no-motion');
-    if(scene.transition==='slide') body.classList.add('story-stage-slide');
-    stage.append(heading,body);
+    const view=node('div','','story-scene-view');
+    view.append(heading,body);
+    stage.append(view);
     let next=true;
     let bypass='';
 
@@ -193,8 +250,8 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
       render(item);
       if(items.length>1) {
         const controls=node('div','','story-controls story-inner-controls');
-        const prev=button('← Назад',()=>{state.step--;draw('.story-inner-controls button:first-child');});
-        const forward=button('Далее →',()=>{state.step++;draw('.story-inner-controls button:last-child');});
+        const prev=button('← Назад',()=>{state.step--;draw('.story-inner-controls button:first-child',-1);});
+        const forward=button('Далее →',()=>{state.step++;draw('.story-inner-controls button:last-child',1);});
         prev.disabled=state.step===0;
         forward.disabled=state.step===items.length-1;
         controls.append(prev,count(state.step+1,items.length),forward);
@@ -290,7 +347,11 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
       case 'opening': {
         body.classList.add('story-opening','story-cover-'+props.style);
         if(draft.recipient) addText(body,'Для '+draft.recipient,'story-dedication');
-        showArtwork(body,props,assetUrl);
+        if(props.style==='envelope') {
+          body.append(envelopeArtwork(props.art));
+          if(props.photo)visual(body,props,assetUrl);
+          else addText(body,props.caption,'story-muted');
+        } else showArtwork(body,props,assetUrl);
         addText(body,props.text);
         if(props.createdOn) addText(body,'Создана '+props.createdOn.split('-').reverse().join('.'),'story-muted');
         if(draft.sender) addText(body,'От '+draft.sender,'story-muted');
@@ -459,7 +520,17 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
     if(index>0) nav.append(button('← К предыдущей сцене',()=>go(index-1)));
     if(scenes.length>1) nav.append(count(index+1,scenes.length));
     if(index<scenes.length-1) {
-      if(next) nav.append(button(scene.button || (scene.type==='opening'?'Открыть подарок':'Следующая сцена →'),()=>go(index+1),'story-button story-accent'));
+      if(next) nav.append(button(scene.button || (scene.type==='opening'?'Открыть подарок':'Следующая сцена →'),event=>{
+        if(envelopeMotion)return;
+        const envelope=body.querySelector('.story-envelope');
+        if(!envelope||!canAnimate(scene)) {go(index+1);return;}
+        event.currentTarget.setAttribute('aria-disabled','true');
+        envelopeMotion=openEnvelope(motionTimeline(),envelope);
+        envelopeMotion.eventCallback('onComplete',()=>{
+          envelopeMotion=null;
+          go(index+1);
+        }).play();
+      },'story-button story-accent'));
       else if(bypass || scene.optional) nav.append(button(bypass || 'Пропустить сцену',()=>go(index+1)));
     } else {
       const label=draft.templateId==='birthday-candles'?'Зажечь свечи снова':'Посмотреть снова';
@@ -467,9 +538,31 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
     }
     const focus=selector?body.querySelector(selector):null;
     (focus && !focus.disabled?focus:heading).focus({preventScroll:true});
+    if(scene.type!=='opening'||props.style==='envelope') {
+      for(const image of body.querySelectorAll('.story-visual img')) {
+        const animate=()=>{
+          if(!view.isConnected||view.inert||!image.naturalWidth||!canAnimate(scene)||body.classList.contains('story-no-motion'))return;
+          const timeline=revealPhoto(motionTimeline(),image,photoDirection);
+          photoMotions.add(timeline);
+          timeline.eventCallback('onComplete',()=>photoMotions.delete(timeline)).play();
+        };
+        if(image.complete)animate();
+        else image.addEventListener('load',animate,{once:true});
+      }
+    }
+    return view;
   }
   draw();
-  return ()=>{clearInterval(timer);audio?.pause();host.replaceChildren();};
+  return ()=>{
+    clearInterval(timer);
+    motionPreference.removeEventListener('change',finishMotion);
+    sceneMotion?.kill();
+    envelopeMotion?.kill();
+    for(const animation of photoMotions)animation.kill();
+    photoMotions.clear();
+    audio?.pause();
+    host.replaceChildren();
+  };
 }
 
 function mountFrost(canvas,reveal) {
