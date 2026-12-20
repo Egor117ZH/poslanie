@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<title>Тестовая оплата · POSLANIE</title>
+<link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/story.css">
+</head><body><main class="wrap workspace"><section class="publication-message">
+<h1>Тестовая оплата</h1>
+<p>Вернись во вкладку с подарком или открой сохранённую личную ссылку заказа. Оплату подтверждает уведомление Robokassa.</p>
+<div id="order"></div><a class="story-button" href="/">Вернуться в POSLANIE</a>
+</section></main>
+<script type="module">
+import {showTestOrder} from '/publication.mjs';
+const token=new URLSearchParams(location.hash.slice(1)).get('order');
+if(token)void showTestOrder(document.querySelector('#order'),token);
+</script>
+</body></html>

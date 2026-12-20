@@ -26,6 +26,7 @@ export function openIndex(path) {
   db.exec('CREATE TABLE IF NOT EXISTS gifts (id TEXT PRIMARY KEY, owner_hash TEXT UNIQUE, state TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL, opens INTEGER, downloads INTEGER NOT NULL, removed INTEGER);');
   db.exec('CREATE TABLE IF NOT EXISTS links (hash TEXT PRIMARY KEY, gift_id TEXT NOT NULL, expires INTEGER NOT NULL, revoked INTEGER NOT NULL DEFAULT 0);');
   db.exec('CREATE INDEX IF NOT EXISTS gift_lifetime ON gifts (state, expires); CREATE INDEX IF NOT EXISTS gift_links ON links (gift_id);');
+  db.exec('CREATE TABLE IF NOT EXISTS rk_test (id INTEGER PRIMARY KEY AUTOINCREMENT, token_hash TEXT UNIQUE NOT NULL, gift_id TEXT UNIQUE NOT NULL, product TEXT NOT NULL, amount INTEGER NOT NULL, terms TEXT NOT NULL, days INTEGER NOT NULL, hours INTEGER NOT NULL, created INTEGER NOT NULL, paid INTEGER, state TEXT NOT NULL);');
   const sql=(q,...args)=>db.prepare(q).run(...args);
   const row=(q,...args)=>db.prepare(q).get(...args);
   const transaction=fn=>{
@@ -34,13 +35,61 @@ export function openIndex(path) {
     catch(error) {db.exec('ROLLBACK');throw error;}
   };
 
-  function reserve({until,opens,downloads,now}) {
-    return transaction(()=>{
+  function reserveGift({until,opens,downloads,now},owner) {
       const {count}=row("SELECT COUNT(*) AS count FROM gifts WHERE state <> 'removed'");
       if(count>=LIMITS.maxPilotGifts) throw new ApiError(429,'pilot_capacity','Достигнут технический лимит тестового хранилища.');
-      const id=randomUUID(),owner=randomToken();
+      const id=randomUUID();
       sql("INSERT INTO gifts VALUES (?,?,'writing',?,?,?,?,NULL)",id,digest(owner),now,until,opens,Number(downloads));
-      return {id,owner};
+      return id;
+  }
+
+  function reserve(settings) {
+    return transaction(()=>{
+      const owner=randomToken();
+      return {id:reserveGift(settings,owner),owner};
+    });
+  }
+
+  function testOrder(token) {
+    if(!validToken(token))throw missing();
+    return row('SELECT rk_test.*, gifts.state AS gift_state, gifts.expires AS gift_expires FROM rk_test LEFT JOIN gifts ON gifts.id=rk_test.gift_id WHERE rk_test.token_hash=?',digest(token));
+  }
+
+  function reserveTest(settings,{token,owner,product,amount,terms,days,hours}) {
+    return transaction(()=>{
+      const existing=testOrder(token);
+      if(existing)return {order:existing,created:false};
+      const id=reserveGift({...settings,until:settings.now+DAY},owner);
+      const result=sql("INSERT INTO rk_test (token_hash,gift_id,product,amount,terms,days,hours,created,state) VALUES (?,?,?,?,?,?,?,?,'preparing')",
+        digest(token),id,product,amount,terms,days,hours,settings.now);
+      if(result.lastInsertRowid>2147483647)throw new Error('Test invoice sequence exhausted');
+      return {order:testOrder(token),created:true};
+    });
+  }
+
+  function testPrepared(id) {
+    return transaction(()=>{
+      const test=row("SELECT gift_id FROM rk_test WHERE id=? AND state='preparing'",id);
+      if(!test||sql("UPDATE gifts SET state='awaiting_payment' WHERE id=? AND state='writing'",test.gift_id).changes!==1)throw expired();
+      sql("UPDATE rk_test SET state='pending' WHERE id=?",id);
+    });
+  }
+
+  function acceptTest(id,amount,now,linkFor) {
+    return transaction(()=>{
+      const test=row('SELECT * FROM rk_test WHERE id=? AND amount=?',id,amount);
+      if(!test||test.state==='preparing')return false;
+      if(test.paid!==null)return true;
+      if(test.created+DAY<=now||test.state!=='pending') {
+        sql("UPDATE rk_test SET state='review',paid=? WHERE id=?",now,id);
+        return true;
+      }
+      const expires=now+test.days*DAY;
+      const changed=sql("UPDATE gifts SET state='ready',created=?,expires=? WHERE id=? AND state='awaiting_payment'",now,expires,test.gift_id).changes;
+      if(changed)sql('INSERT INTO links (hash,gift_id,expires) VALUES (?,?,?)',
+        digest(linkFor(test.token_hash)),test.gift_id,Math.min(expires,now+test.hours*HOUR));
+      sql('UPDATE rk_test SET state=?,paid=? WHERE id=?',changed?'fulfilled':'review',now,id);
+      return true;
     });
   }
 
@@ -112,13 +161,13 @@ export function openIndex(path) {
 
   function beginCleanup(now) {
     return transaction(()=>{
-      sql("UPDATE gifts SET state='deleting' WHERE (state='ready' AND expires<=?) OR (state='writing' AND created<=?)",now,now-30*60000);
+      sql("UPDATE gifts SET state='deleting' WHERE (state IN ('ready','awaiting_payment') AND expires<=?) OR (state='writing' AND created<=?)",now,now-30*60000);
       return db.prepare("SELECT id FROM gifts WHERE state='deleting' ORDER BY created LIMIT 40").all().map(row=>row.id);
     });
   }
 
   return {
-    reserve,publish,owner,viewer,manage,beginCleanup,tombstone,
+    reserve,publish,owner,viewer,manage,beginCleanup,tombstone,reserveTest,testOrder,testPrepared,acceptTest,
     linkInfo:id=>row('SELECT expires FROM links WHERE gift_id=? AND revoked=0',id),
     removed:(id,now)=>sql("UPDATE gifts SET state='removed', removed=? WHERE id=?",now,id),
     trim:now=>transaction(()=>{

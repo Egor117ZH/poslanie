@@ -1,5 +1,6 @@
 import {draftAssets} from './scenarios.mjs';
 import {node,button,mountStoryPlayer} from './story-player.mjs';
+import {PRODUCTS,TEST_TERMS} from './payment-products.mjs';
 
 const API='/api/storage';
 const HOURS_PER_DAY=24;
@@ -106,13 +107,61 @@ function formResult(form,run,status) {
 
 function resultLinks(data) {
   const links=node('div','','publication-links');
-  links.append(copyField('Ссылка получателя',urlFor('published',data.link)));
+  if(data.link)links.append(copyField('Ссылка получателя',urlFor('published',data.link)));
   if(data.owner) {
     links.append(copyField('Личная ссылка управления',urlFor('manage',data.owner)));
     links.append(node('p','Сохрани ссылку управления отдельно. По ней можно отозвать ссылку и удалить подарок.','story-muted'));
   }
-  links.append(node('p','Ссылка действует до '+date(data.linkExpiresAt)+'.','story-muted'));
+  if(data.linkExpiresAt)links.append(node('p','Ссылка действует до '+date(data.linkExpiresAt)+'.','story-muted'));
   return links;
+}
+
+async function giftUpload(getContent,settings) {
+  const {draft,assets}=await getContent();
+  const upload=new FormData();
+  upload.set('document',JSON.stringify({draft,...settings}));
+  for(const id of draftAssets(draft)) {
+    const file=assets.get(id);
+    if(!file?.blob)throw new Error('В черновике не найден файл. Добавь его заново или убери.');
+    upload.set('asset:'+id,file.blob,id);
+  }
+  return upload;
+}
+
+export async function showTestOrder(host,token) {
+  const output=node('div','','publication-links');
+  const status=statusLine();
+  const refresh=button('Проверить тестовую оплату',update);
+  const result=node('div');
+  output.append(status,refresh,result);
+  host.replaceChildren(output);
+  async function update() {
+    refresh.disabled=true;
+    status.textContent='Проверяем тестовый заказ…';
+    try {
+      if(!valid(token))throw new Error('Открой личную ссылку тестового заказа.');
+      const state=await call('/payments/test/status',{token});
+      const product=PRODUCTS[state.product];
+      const label=product.name+' · '+state.amount/100+' ₽ (тестовый счёт № '+state.invoice+')';
+      result.replaceChildren(node('p',label));
+      const messages={pending:'Ожидаем подтверждение от Robokassa.',fulfilled:'Тестовая оплата подтверждена. Подарок опубликован.',
+        expired:'Срок тестового заказа закончился.',failed:'Подготовка подарка завершилась ошибкой.',
+        review:'Уведомление принято. Заказ требует проверки владельцем.',preparing:'Подготавливаем тестовый подарок.'};
+      status.textContent=messages[state.status]||'Проверяем заказ.';
+      if(state.checkout) {
+        const url=new URL(state.checkout);
+        if(url.origin!=='https://auth.robokassa.ru'||url.pathname!=='/Merchant/Index.aspx'||url.searchParams.get('IsTest')!=='1')throw new Error('Некорректная ссылка тестовой оплаты.');
+        const link=node('a','Перейти к тестовой оплате','story-button story-accent');
+        link.href=url.href;
+        link.target='_blank';
+        link.rel='noopener noreferrer';
+        result.append(link);
+      }
+      if(state.owner)result.append(resultLinks(state));
+    } catch(error) {status.textContent=error.message;}
+    finally {refresh.disabled=false;}
+  }
+  await update();
 }
 
 export async function offerPublication(host,getContent) {
@@ -132,24 +181,45 @@ export async function offerPublication(host,getContent) {
   const synthetic=field('Все данные в подарке вымышленные','checkbox',false,{required:true});
   const status=statusLine();
   const output=node('div');
+  const settings=()=>({retentionDays:Number(days.input.value),linkHours:Number(linkDays.input.value)*HOURS_PER_DAY,
+    downloads:downloads.input.checked,testOnly:synthetic.input.checked});
   form.append(node('p','Пилот для вымышленных имён, текстов и изображений.','story-muted'),
     code.wrap,terms,node('p','Оба срока начинаются с публикации. Ссылка действует в пределах срока хранения.','story-muted publication-help'),
     downloads.wrap,synthetic.wrap,submitButton('Сохранить подарок в хранилище'),status);
   formResult(form,async()=>{
-    const {draft,assets}=await getContent();
-    const upload=new FormData();
-    upload.set('document',JSON.stringify({draft,retentionDays:Number(days.input.value),linkHours:Number(linkDays.input.value)*HOURS_PER_DAY,downloads:downloads.input.checked,testOnly:synthetic.input.checked}));
-    for(const id of draftAssets(draft)) {
-      const file=assets.get(id);
-      if(!file?.blob)throw new Error('В черновике не найден файл. Добавь его заново или убери.');
-      upload.set('asset:'+id,file.blob,id);
-    }
+    const upload=await giftUpload(getContent,settings());
     const result=await call('/gifts',{token:code.input.value,method:'POST',body:upload});
     code.input.value='';
     synthetic.input.checked=false;
     output.replaceChildren(resultLinks(result));
     status.textContent='Тестовый подарок опубликован.';
   },status);
+  if(available.paymentTest) {
+    let orderToken='';
+    const test=button('Подготовить тестовый счёт Robokassa',async()=>{
+      if(!form.reportValidity())return;
+      if(!orderToken) {
+        const bytes=crypto.getRandomValues(new Uint8Array(32));
+        orderToken=btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+      }
+      test.disabled=true;
+      status.textContent='Подготавливаем вымышленный подарок…';
+      try {
+        const upload=await giftUpload(getContent,{...settings(),orderToken,terms:TEST_TERMS});
+        await call('/payments/test/orders',{token:code.input.value,method:'POST',body:upload});
+        const restore=new URL('/payment-return.html',location.origin);
+        restore.hash='order='+orderToken;
+        const detail=node('div');
+        output.replaceChildren(copyField('Личная ссылка тестового заказа',restore.href),detail);
+        code.input.value='';
+        status.textContent='';
+        await showTestOrder(detail,orderToken);
+      } catch(error) {
+        status.textContent=error.message;
+      } finally {test.disabled=false;}
+    });
+    form.append(node('p','Тест Robokassa с вымышленными материалами. Списание и выдача чека отсутствуют.','story-muted'),test);
+  }
   panel.append(form,output);
   host.append(panel);
 }

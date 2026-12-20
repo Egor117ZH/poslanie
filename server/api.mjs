@@ -7,6 +7,8 @@ import {digest,equal,expired,life,missing,validId,validToken} from './index-stor
 import {assetKey,documentKey} from './s3.mjs';
 import {cleanGift,media,readJson,readUpload} from './content.mjs';
 import {formats,makeExport} from './exports.mjs';
+import {PRODUCTS,TEST_TERMS} from '../site/payment-products.mjs';
+import {checkout,receiveResult} from './robokassa.mjs';
 
 const API='/api/storage';
 const iso=value=>value===null?null:new Date(value).toISOString();
@@ -81,6 +83,8 @@ export function createApi({config,index,storage,clock=Date.now,log=console}) {
   function sign(value) {
     return createHmac('sha256',config.mediaSecret).update(value).digest('base64url');
   }
+  const testOwner=hash=>sign('robokassa-test-owner:'+hash);
+  const testLink=hash=>sign('robokassa-test-link:'+hash);
 
   function ticket(hash,id,expiry) {
     const value=hash+'.'+id+'.'+expiry;
@@ -122,6 +126,68 @@ export function createApi({config,index,storage,clock=Date.now,log=console}) {
         try {await clean(id);}catch {log.warn('Incomplete upload will be removed by cleanup.');}
         throw error;
       }
+    });
+  }
+
+  function paymentState(order) {
+    if(!order)throw missing();
+    const now=clock();
+    const result={invoice:order.id,amount:order.amount,product:order.product,status:order.state};
+    if(order.state==='pending') {
+      if(order.created+DAY<=now||order.gift_state!=='awaiting_payment')result.status='expired';
+      else result.checkout=checkout(config.paymentTest,order,PRODUCTS[order.product].name);
+    } else if(order.state==='preparing'&&order.gift_state!=='writing')result.status='failed';
+    else if(order.state==='fulfilled') {
+      if(order.gift_state!=='ready'||order.gift_expires<=now)result.status='expired';
+      else {
+        result.owner=testOwner(order.token_hash);
+        const link=testLink(order.token_hash);
+        try {
+          const gift=view(link);
+          result.link=link;
+          result.linkExpiresAt=iso(gift.link_expires);
+        } catch(error) {
+          if(!(error instanceof ApiError))throw error;
+        }
+      }
+    }
+    return result;
+  }
+
+  async function prepareTest(request,response,token) {
+    assertOrigin(request);
+    if(!equal(token,config.pilotToken))throw new ApiError(401,'pilot','Неверный код пилота.');
+    await heavy(async()=>{
+      const {payload,files}=await readUpload(request);
+      if(!validToken(payload.orderToken)||payload.terms!==TEST_TERMS) {
+        throw new ApiError(422,'payment_test','Подтверди условия тестового заказа.');
+      }
+      const existing=index.testOrder(payload.orderToken);
+      if(existing){json(response,200,paymentState(existing));return;}
+      const now=clock();
+      const {until,linkUntil}=life(payload,now);
+      const {draft,opens}=cleanGift(payload.draft,now,until);
+      if(opens!==null&&opens>=linkUntil)throw new ApiError(422,'link_before_open','Ссылка должна действовать после открытия подарка.');
+      const product=draft.templateId!=='custom'?'template':(/^quick-(love|winter|birthday)$/.test(draft.scenes[0]?.props.art||'')?'postcard':'custom');
+      const assets=await media(draft,files);
+      const bytes=Buffer.from(JSON.stringify({version:1,draft,assets:assets.map(({id,type})=>({id,type}))}));
+      if(bytes.length>LIMITS.document)throw new ApiError(413,'limit','Слишком большой сценарий.');
+      const initial=index.reserveTest({until,opens,downloads:payload.downloads,now},{
+        token:payload.orderToken,owner:testOwner(digest(payload.orderToken)),product,amount:PRODUCTS[product].amount,
+        terms:TEST_TERMS,days:payload.retentionDays,hours:payload.linkHours,
+      });
+      if(!initial.created){json(response,200,paymentState(initial.order));return;}
+      const {id,gift_id:giftId}=initial.order;
+      try {
+        for(const asset of assets)await storage.put(assetKey(giftId,asset.id),asset.bytes,asset.type);
+        await storage.put(documentKey(giftId),bytes,'application/json');
+        index.testPrepared(id);
+      } catch(error) {
+        index.tombstone(giftId);
+        try {await clean(giftId);}catch {log.warn('Incomplete test upload will be removed by cleanup.');}
+        throw error;
+      }
+      json(response,201,paymentState(index.testOrder(payload.orderToken)));
     });
   }
 
@@ -223,7 +289,15 @@ export function createApi({config,index,storage,clock=Date.now,log=console}) {
       const path=url.pathname;
       const method=request.method;
       const token=bearer(request);
-      if(method==='GET'&&path===API+'/status')json(response,200,{pilot:true,maxRetentionDays:LIMITS.retentionDays,maxLinkHours:LIMITS.linkHours,canUpdateLink:true});
+      if(method==='GET'&&path===API+'/status')json(response,200,{pilot:true,maxRetentionDays:LIMITS.retentionDays,maxLinkHours:LIMITS.linkHours,canUpdateLink:true,...(config.paymentTest&&{paymentTest:true})});
+      else if(config.paymentTest&&method==='POST'&&path===API+'/payments/test/orders')await prepareTest(request,response,token);
+      else if(config.paymentTest&&method==='GET'&&path===API+'/payments/test/status')json(response,200,paymentState(index.testOrder(token)));
+      else if(config.paymentTest&&method==='POST'&&path===API+'/payments/robokassa/result'){
+        const {id,amount}=await receiveResult(request,config.paymentTest);
+        if(!index.acceptTest(id,amount,clock(),testLink))throw new ApiError(400,'payment_callback','Счёт и сумма не совпали.');
+        response.writeHead(200,{'Content-Type':'text/plain; charset=utf-8'});
+        response.end('OK'+id);
+      }
       else if(method==='POST'&&path===API+'/gifts')await publish(request,response,token);
       else if(method==='GET'&&path===API+'/view')await serveView(response,token);
       else if(method==='GET'&&path===API+'/media')await serveMedia(request,response,url);

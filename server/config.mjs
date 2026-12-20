@@ -30,8 +30,18 @@ export function configuration(env=process.env) {
   if(!/^[a-f0-9]{64}$/i.test(pilotToken)||!/^[a-f0-9]{64}$/i.test(mediaSecret)||pilotToken===mediaSecret) throw new Error('Provide two distinct 32-byte random hexadecimal application secrets.');
   const port=Number(env.POSLANIE_PORT||8788);
   if(!Number.isInteger(port)||port<1024||port>65535) throw new Error('Invalid POSLANIE_PORT');
+  const flag=env.POSLANIE_ROBOKASSA_TEST||'0';
+  if(!['0','1'].includes(flag))throw new Error('Missing or invalid server environment variable POSLANIE_ROBOKASSA_TEST');
+  let paymentTest=null;
+  if(flag==='1') {
+    const login=getSecret(env,'ROBOKASSA_TEST_MERCHANT_LOGIN');
+    const password1=getSecret(env,'ROBOKASSA_TEST_PASSWORD_1'),password2=getSecret(env,'ROBOKASSA_TEST_PASSWORD_2');
+    if(!/^[a-z0-9._-]{1,80}$/i.test(login))throw new Error('Missing or invalid server environment variable ROBOKASSA_TEST_MERCHANT_LOGIN');
+    if(password1===password2)throw new Error('Provide two distinct Robokassa test passwords.');
+    paymentTest={login,password1,password2};
+  }
   return {
-    origin:origin.origin,pilotToken,mediaSecret,port,
+    origin:origin.origin,pilotToken,mediaSecret,port,paymentTest,
     database:env.POSLANIE_DB||'/var/lib/poslanie-storage/index.sqlite',
     font:env.POSLANIE_PDF_FONT||'/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
     endpoint:'https://s3.twcstorage.ru',bucket,region:'ru-1',
