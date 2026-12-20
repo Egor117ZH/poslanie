@@ -1,5 +1,5 @@
 import {artSource, THEMES, matchesAnswer, safeLink, toUtc} from './scenarios.mjs';
-import {motionTimeline,openEnvelope,revealPhoto,transitionScene} from './story-motion.mjs';
+import {motionTimeline,openCover,openEnvelope,revealDetail,revealPhoto,transitionScene} from './story-motion.mjs';
 
 export function node(tag,text='',className='') {
   const element=document.createElement(tag);
@@ -105,7 +105,7 @@ function envelopeArtwork(art) {
   return envelope;
 }
 
-function motionEffect(host,type) {
+export function motionEffect(host,type) {
   if(!['confetti','snow'].includes(type)) return;
   const backdrop=node('span','','story-particles story-particles-'+type);
   backdrop.setAttribute('aria-hidden','true');
@@ -173,22 +173,22 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
   host.replaceChildren(shell);
 
   const motionPreference=matchMedia('(prefers-reduced-motion: reduce)');
-  const photoMotions=new Set();
-  let sceneMotion=null,envelopeMotion=null;
+  const detailMotions=new Set();
+  let sceneMotion=null,openingMotion=null;
   const canAnimate=scene=>!motionPreference.matches&&!shell.classList.contains('story-no-motion')&&scene?.transition!=='none';
 
   function finishMotion(event) {
     if(!event.matches)return;
-    for(const animation of photoMotions)animation.progress(1);
+    for(const animation of detailMotions)animation.progress(1);
     sceneMotion?.progress(1);
-    envelopeMotion?.progress(1);
+    openingMotion?.progress(1);
   }
   motionPreference.addEventListener('change',finishMotion);
 
   function go(target) {
     sceneMotion?.progress(1);
-    envelopeMotion?.kill();
-    envelopeMotion=null;
+    openingMotion?.kill();
+    openingMotion=null;
     const previous=stage.querySelector('.story-scene-view');
     const transition=canAnimate(scenes[index])&&canAnimate(scenes[target])&&previous;
     const frame=transition?{left:previous.offsetLeft,top:previous.offsetTop,width:previous.offsetWidth}:null;
@@ -224,8 +224,8 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
     clearInterval(timer);
     timer=0;
     sceneMotion?.progress(1);
-    for(const animation of photoMotions)animation.kill();
-    photoMotions.clear();
+    for(const animation of detailMotions)animation.kill();
+    detailMotions.clear();
     stage.replaceChildren();
     nav.replaceChildren();
     const scene=scenes[index];
@@ -242,6 +242,16 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
     stage.append(view);
     let next=true;
     let bypass='';
+    const hasMotion=()=>canAnimate(scene)&&view.isConnected&&!view.inert;
+    function playDetail(animation) {
+      detailMotions.add(animation);
+      animation.eventCallback('onComplete',()=>detailMotions.delete(animation)).play();
+    }
+    function reveal(target,style) {
+      if(hasMotion()&&target&&(!Array.isArray(target)||target.length)) {
+        playDetail(revealDetail(motionTimeline(),target,style));
+      }
+    }
 
     function pager(items,render) {
       if(!items?.length) { addText(body,'Здесь пока нет содержимого.','story-muted'); return; }
@@ -269,7 +279,6 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
         setting.append(node('i'),node('i'),node('i'));
         body.append(setting);
       }
-      motionEffect(group,effect);
       for(const [i,item] of items.entries()) {
         const opened=state.opened.has(item.id);
         const symbol=symbols[item.symbol] || (style==='boxes'?'🎁':style==='awards'?'✦':'✧');
@@ -285,6 +294,10 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
         group.append(control);
       }
       body.append(group);
+      if(!selector) {
+        motionEffect(group,effect);
+        reveal([...group.querySelectorAll('.story-reveal-button')],'cards');
+      }
       const counter=node('p','Открыто '+state.opened.size+' из '+items.length,'story-muted');
       counter.setAttribute('role','status');
       body.append(counter);
@@ -297,6 +310,8 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
         addText(card,active.text);
         card.append(button('Закрыть карточку',()=>{state.active=null;draw('[data-story-item="'+active.id+'"]');}));
         body.append(card);
+        const detail={boxes:'box',awards:'award',tree:'ornament',room:'ornament'};
+        reveal(card,detail[style]||'paper');
       }
       next=state.opened.size>=items.length || draft.navigation==='free';
       if(!next) bypass='Пропустить к финалу';
@@ -307,7 +322,10 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
       const item=items[state.step];
       body.append(count(state.step+1,items.length),node('h3',item.question));
       if(state.finished) {
-        addText(body,'Ключ найден.','story-feedback');
+        const feedback=node('p','Ключ найден.','story-feedback');
+        feedback.tabIndex=-1;
+        body.append(feedback);
+        reveal(feedback,'key');
         addText(body,item.reward);
         visual(body,item,assetUrl);
       } else {
@@ -334,6 +352,7 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
         feedback.setAttribute('role','status');
         feedback.tabIndex=-1;
         body.append(feedback);
+        if(state.feedback)reveal(feedback,'calm');
         if(item.hint && state.feedback!==item.hint) body.append(button('Подсказка',()=>{state.feedback=item.hint;draw('.story-answer-status');}));
       }
       const advance=()=>{state.step++;state.finished=false;state.feedback='';draw();};
@@ -367,8 +386,8 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
         break;
       }
       case 'letter':
-        if(props.tempo==='calm') body.classList.add('story-no-motion');
         pager(props.items,item=>{addText(body,item.text,'story-text story-letter');visual(body,item,assetUrl);});
+        reveal(body.querySelector('.story-letter'),props.tempo==='calm'?'calm':'paper');
         break;
       case 'gallery':
         pager(props.items,item=>visual(body,item,assetUrl));
@@ -387,10 +406,11 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
         const cake=node('div','','story-cake story-cake-'+props.cake+' story-theme-'+props.color);
         const row=node('div','','story-candle-row');
         const extinguish=(i)=>{
-          const done=state.opened.size===amount;
-          if(i===null) for(let j=0;j<amount;j++) state.opened.add(j);
-          else state.opened.add(i);
-          state.justFinished=!done && state.opened.size===amount;
+          const targets=i===null?Array.from({length:amount},(_,index)=>index):[i];
+          state.justExtinguished=targets.filter(index=>!state.opened.has(index));
+          if(!state.justExtinguished.length)return;
+          for(const index of state.justExtinguished)state.opened.add(index);
+          state.justFinished=state.opened.size===amount;
           draw(state.opened.size===amount?'.story-wishes':'[data-candle="'+((i+1)%amount)+'"]');
         };
         for(let i=0;i<amount;i++) {
@@ -399,8 +419,14 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
           flame.setAttribute('aria-label',(state.opened.has(i)?'Погашена свеча ':'Задуть свечу ')+(i+1));
           flame.setAttribute('aria-pressed',String(state.opened.has(i)));
           flame.append(node('i'));
+          if(hasMotion()&&state.justExtinguished?.includes(i)) {
+            const smoke=node('span','','story-candle-smoke');
+            smoke.setAttribute('aria-hidden','true');
+            flame.append(smoke);
+          }
           row.append(flame);
         }
+        state.justExtinguished=null;
         cake.append(row,node('div',props.age?String(props.age):''));
         body.append(cake);
         next=state.opened.size===amount;
@@ -411,6 +437,7 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
           if(state.justFinished) { motionEffect(wishes,'confetti');state.justFinished=false; }
           for(const item of props.items) addText(wishes,item.text);
           body.append(wishes);
+          reveal([...wishes.querySelectorAll('.story-text')],'finale');
         }
         break;
       }
@@ -419,7 +446,7 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
         if(state.finished)wrapper.classList.add('story-window-open');
         visual(wrapper,props,assetUrl);
         body.append(wrapper);
-        const reveal=()=>{state.finished=true;draw('.story-wishes');};
+        const openWindow=()=>{state.finished=true;draw('.story-wishes');};
         if(!state.finished) {
           addText(body,props.text,'story-muted');
           const canvas=node('canvas');
@@ -427,13 +454,14 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
           canvas.height=216;
           canvas.setAttribute('aria-hidden','true');
           wrapper.append(canvas);
-          mountFrost(canvas,reveal);
-          body.append(button('Открыть окно',reveal,'story-button story-accent'));
+          mountFrost(canvas,openWindow);
+          body.append(button('Открыть окно',openWindow,'story-button story-accent'));
         } else {
           const wishes=node('div','','story-wishes');
           wishes.tabIndex=-1;
           for(const item of props.items) addText(wishes,item.text);
           body.append(wishes,button('Повторить эффект',()=>{state.finished=false;draw();}));
+          reveal([...wishes.querySelectorAll('.story-text')],'thaw');
         }
         next=state.finished;
         break;
@@ -445,6 +473,7 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
         if(date) {
           addText(body,formatDateTime(date,props.timeZone)+' · '+props.timeZone);
           const time=node('p','','story-timer');
+          time.tabIndex=-1;
           body.append(time);
           const tick=()=>{
             const seconds=Math.max(0,Math.ceil((Date.parse(date)-Date.now())/1000));
@@ -452,6 +481,10 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
             time.textContent=state.before && seconds>0 ? parts[0]+' д · '+parts.slice(1).map(n=>String(n).padStart(2,'0')).join(':') : 'Можно открыть послание';
           };
           tick();
+          if(!state.before||Date.parse(date)<=Date.now()) {
+            time.classList.add('story-timer-ready');
+            reveal(time,'key');
+          }
           if(state.before && Date.parse(date)>Date.now()) timer=setInterval(()=>{
             if(Date.parse(date)<=Date.now()) draw();
             else tick();
@@ -499,6 +532,7 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
         const link=externalLink(props.action,props.link);
         if(link) body.append(link);
         if(!state.visited) { motionEffect(body,props.effect);state.visited=true; }
+        reveal([...body.querySelectorAll('.story-dedication,.story-letter')],'finale');
         break;
       }
       case 'custom': {
@@ -512,6 +546,8 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
         } else {
           if(props.layout==='photo') visual(body,props,assetUrl);
           addText(body,props.text,'story-text story-letter');
+          reveal(body.querySelector('.story-letter'),props.layout==='hidden'?'box':'paper');
+          motionEffect(body,props.effect);
         }
         break;
       }
@@ -521,13 +557,16 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
     if(scenes.length>1) nav.append(count(index+1,scenes.length));
     if(index<scenes.length-1) {
       if(next) nav.append(button(scene.button || (scene.type==='opening'?'Открыть подарок':'Следующая сцена →'),event=>{
-        if(envelopeMotion)return;
+        if(openingMotion)return;
+        if(scene.type!=='opening'||!canAnimate(scene)) {go(index+1);return;}
+        const artwork=body.querySelector(props.style==='poster'?'.story-visual':'.story-visual img');
         const envelope=body.querySelector('.story-envelope');
-        if(!envelope||!canAnimate(scene)) {go(index+1);return;}
+        if(!envelope&&!artwork) {go(index+1);return;}
         event.currentTarget.setAttribute('aria-disabled','true');
-        envelopeMotion=openEnvelope(motionTimeline(),envelope);
-        envelopeMotion.eventCallback('onComplete',()=>{
-          envelopeMotion=null;
+        const timeline=motionTimeline();
+        openingMotion=envelope?openEnvelope(timeline,envelope):openCover(timeline,artwork,props.style);
+        openingMotion.eventCallback('onComplete',()=>{
+          openingMotion=null;
           go(index+1);
         }).play();
       },'story-button story-accent'));
@@ -541,10 +580,8 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
     if(scene.type!=='opening'||props.style==='envelope') {
       for(const image of body.querySelectorAll('.story-visual img')) {
         const animate=()=>{
-          if(!view.isConnected||view.inert||!image.naturalWidth||!canAnimate(scene)||body.classList.contains('story-no-motion'))return;
-          const timeline=revealPhoto(motionTimeline(),image,photoDirection);
-          photoMotions.add(timeline);
-          timeline.eventCallback('onComplete',()=>photoMotions.delete(timeline)).play();
+          if(!hasMotion()||!image.naturalWidth)return;
+          playDetail(revealPhoto(motionTimeline(),image,photoDirection));
         };
         if(image.complete)animate();
         else image.addEventListener('load',animate,{once:true});
@@ -557,9 +594,9 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
     clearInterval(timer);
     motionPreference.removeEventListener('change',finishMotion);
     sceneMotion?.kill();
-    envelopeMotion?.kill();
-    for(const animation of photoMotions)animation.kill();
-    photoMotions.clear();
+    openingMotion?.kill();
+    for(const animation of detailMotions)animation.kill();
+    detailMotions.clear();
     audio?.pause();
     host.replaceChildren();
   };

@@ -294,8 +294,8 @@
   position:absolute;inset:-22% -15% -3%;opacity:0;pointer-events:none;
   background:radial-gradient(ellipse,var(--story-glow),transparent 67%);
 }
-.story-cover-door .story-visual,.story-window-open {animation:story-open-window .8s cubic-bezier(.15,.7,.27,1) both}
-.story-cover-box .story-visual,.story-open-boxes {animation:story-lift-present .58s cubic-bezier(.2,.8,.25,1) both}
+.story-cover-door .story-visual {animation:story-open-window .8s cubic-bezier(.15,.7,.27,1) both}
+.story-cover-box .story-visual {animation:story-lift-present .58s cubic-bezier(.2,.8,.25,1) both}
 .story-cover-envelope .story-visual,.story-cover-capsule .story-visual,.story-effect-glow .story-visual {
   animation:story-screen-focus .8s ease-out both;
 }
@@ -325,6 +325,11 @@
 .story-setting-room {background:linear-gradient(0deg,#4b303c 0 21%,#b78d74 22%,#785b58 100%)}
 .story-setting-room i:nth-child(1) {position:absolute;width:60px;height:82px;left:15%;bottom:46px;background:#1f2338;border:6px solid #ca9d7c;border-radius:55px 55px 10px 10px}
 .story-setting-room i:nth-child(2) {position:absolute;width:108px;height:75px;left:50%;bottom:35px;transform:translateX(-50%);border-radius:8px 8px 0 0;background:radial-gradient(ellipse at 50% 90%,#facc86,#8d4b52 55%,#33273b 65%);border:9px solid #674453}
+.story-setting-room i:nth-child(2)::after {
+  content:'';position:absolute;inset:-40% -55% -10%;pointer-events:none;
+  background:radial-gradient(ellipse at 50% 77%,#ffb96a66,transparent 65%);
+  animation:story-hearth 2.2s ease-in-out 2 alternate;
+}
 .story-setting-room i:nth-child(3) {position:absolute;width:64px;height:49px;right:13%;bottom:52px;background:#c08e78;border:5px solid #5b3e50}
 .story-reveal-grid {
   display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;
@@ -346,7 +351,7 @@
 .story-reveal-button:active {transform:scale(.97)}
 .story-inset,.story-ticket {margin:12px 0;padding:16px;border:1px solid var(--story-line);border-radius:15px;background:#0e101bd4}
 .story-open-card,.story-ticket {position:relative;overflow:hidden}
-.story-open-card:not(.story-open-boxes) {animation:story-lift-card .54s cubic-bezier(.18,.8,.3,1) both}
+.story-reveal-button[aria-expanded=true] {border-color:var(--story-accent);background:linear-gradient(145deg,var(--story-glow),#252135 82%)}
 .story-ticket {border-style:dashed;animation:story-printed-ticket .72s cubic-bezier(.2,.75,.22,1) both}
 .story-ticket .story-button {margin:4px}
 .story-answer {display:flex;gap:9px;justify-content:center;flex-wrap:wrap}
@@ -367,24 +372,34 @@
 .story-candle::before {content:'';position:absolute;inset:auto 16px 3px;height:25px;border-radius:4px;background:var(--story-accent);box-shadow:inset -3px 0 #0002}
 .story-candle i {position:absolute;width:12px;height:16px;top:0;left:16px;border-radius:70% 40% 65% 58%;background:#ffdf72;box-shadow:0 0 13px 4px #f7a44d;animation:story-flicker 1.4s infinite alternate}
 .story-candle[aria-pressed=true] i {opacity:0;animation:none}
+.story-candle-smoke {
+  position:absolute;pointer-events:none;left:17px;top:-3px;width:10px;height:16px;border-radius:50%;
+  background:radial-gradient(ellipse,#f4e7e1b5,transparent 70%);
+  animation:story-smoke .74s ease-out both;
+}
 .story-cake:not(:has(.story-candle[aria-pressed=true])) {animation:story-lift-present .62s cubic-bezier(.2,.8,.25,1) both}
 .story-wishes {position:relative}
-.story-wishes p {animation:story-enter .5s both}
-.story-wishes p:nth-of-type(2) {animation-delay:.2s}
-.story-wishes p:nth-of-type(n+3) {animation-delay:.4s}
 .story-window {position:relative;border:8px solid #d5e0ed5c;border-radius:18px;background:linear-gradient(140deg,var(--story-glow),#17203a)}
 .story-window .story-visual {margin:0;max-width:none}
 .story-window .story-art,.story-window img {border-radius:9px;border:none;min-height:180px}
 .story-window canvas {position:absolute;inset:0;width:100%;height:100%;border-radius:9px;cursor:crosshair;touch-action:none}
+.story-window-open::after {
+  content:'';position:absolute;inset:0;pointer-events:none;border-radius:9px;opacity:0;
+  background:linear-gradient(125deg,#d0e5f87d,transparent 65%),radial-gradient(ellipse at 80% 75%,#f2fbffac,transparent 70%);
+  animation:story-thaw .66s ease-out both;
+}
 .story-timer {font:500 clamp(23px,5vw,51px)/1.1 var(--serif);color:var(--story-accent)}
+.story-timer-ready,.story-feedback {text-shadow:0 0 20px var(--story-glow)}
 .story-particles {position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .story-particles i {position:absolute;left:var(--x);top:-10px;height:7px;width:6px;background:hsl(var(--h) 83% 75%);animation:story-fall 1.7s var(--d) ease-in both}
-.story-particles-snow i {height:4px;width:4px;background:#fff;border-radius:50%;animation-duration:5s;animation-iteration-count:infinite}
-.gift-reveal .photo-wrap img {animation:story-screen-focus .75s ease-out both}
-.theme-winter .gift-reveal .photo-wrap {animation:story-open-window .75s ease-out both}
-.theme-birthday .gift-reveal .photo-wrap {animation:story-lift-present .6s cubic-bezier(.2,.8,.25,1) both}
-@keyframes story-enter {from{opacity:0}to{opacity:1}}
+.story-particles-snow i {height:4px;width:4px;background:#fff;border-radius:50%;animation-duration:5s;animation-iteration-count:2}
+.gift-reveal {position:relative}
+.gift-reveal h2:focus {outline:none}
+.gift-reveal > .story-particles {z-index:1}
 @keyframes story-flicker {to{transform:scale(.88,.96);opacity:.84}}
+@keyframes story-hearth {from{opacity:.42;transform:scale(.88)}to{opacity:.85;transform:scale(1.09)}}
+@keyframes story-smoke {from{opacity:.8;transform:scale(.45)}to{opacity:0;transform:translate(8px,-29px) scale(2.2) rotate(23deg)}}
+@keyframes story-thaw {from{opacity:.9;transform:scale(.97)}to{opacity:0;transform:scale(1)}}
 @keyframes story-fall {to{transform:translate(18px,240px) rotate(195deg);opacity:0}}
 @keyframes story-screen-focus {from{opacity:.55;transform:scale(1.045)}to{opacity:1;transform:scale(1)}}
 @keyframes story-open-window {from{clip-path:inset(0 42% round 14px);opacity:.7}to{clip-path:inset(0 round 14px);opacity:1}}
@@ -393,7 +408,6 @@
   72% {transform:translateY(-3px) scale(1.014) rotate(.3deg)}
   100% {transform:none;opacity:1}
 }
-@keyframes story-lift-card {from{transform:translateY(12px) scale(.98);opacity:.5}to{transform:none;opacity:1}}
 @keyframes story-cross-light {from{transform:translateX(-85%);opacity:.9}to{transform:translateX(85%);opacity:0}}
 @keyframes story-printed-ticket {from{clip-path:inset(0 0 62% round 15px);transform:translateY(-8px);opacity:.55}to{clip-path:inset(0 round 15px);transform:none;opacity:1}}
 @keyframes story-star-light {50%{transform:scale(1.16);opacity:.7}}

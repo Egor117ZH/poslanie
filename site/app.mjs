@@ -1,12 +1,21 @@
 import { TEMPLATES, normalizeDraft, encodeGift, decodeGift } from './gift.mjs';
 import {mountStoryStudio} from './story-studio.mjs';
 import {newScene} from './scenarios.mjs';
-import {musicControl} from './story-player.mjs';
+import {motionEffect,musicControl} from './story-player.mjs';
+import {motionTimeline,revealDetail,revealPhoto} from './story-motion.mjs';
 import {offerPublication,publicationRoutes} from './publication.mjs';
 const $=id=>document.getElementById(id);
 const sections=['landing','story-catalog','builder','preview','stories','publication'];
 let studio,publication;
 let draft=null,photos=[],music=null,receivedGift=null,photoIndex=0;
+const quickMotionPreference=matchMedia('(prefers-reduced-motion: reduce)');
+let quickPhotoMotion,quickMessageMotion;
+function finishQuickMotion(){
+ quickPhotoMotion?.progress(1);
+ quickMessageMotion?.progress(1);
+ quickPhotoMotion=quickMessageMotion=null;
+}
+quickMotionPreference.addEventListener('change',event=>{if(event.matches)finishQuickMotion();});
 function text(tag,value,className=''){
  const e=document.createElement(tag);e.textContent=value;if(className)e.className=className;return e;
 }
@@ -21,7 +30,10 @@ function artwork(template,src){
  return img;
 }
 function show(section,scroll=true){
- if(section!=='preview')$('gift-stage').querySelector('audio')?.pause();
+ if(section!=='preview'){
+  finishQuickMotion();
+  $('gift-stage').querySelector('audio')?.pause();
+ }
  if(section!=='stories')studio?.leave();
  if(section!=='publication')publication?.leave();
  for(const id of sections)$(id).hidden=id!==section;
@@ -144,6 +156,7 @@ function openPreview(gift=null){
 function renderCover(){
  const d=receivedGift??normalizeDraft(draft);if(!d)return;
  const t=TEMPLATES[d.template],stage=$('gift-stage');stage.className='gift-stage theme-'+d.template;
+ finishQuickMotion();
  const cover=document.createElement('div');cover.className='gift-cover';
  const inner=document.createElement('div');inner.className='gift-cover-inner';
  inner.append(text('div',t.symbol,'gift-symbol'),text('h2',d.recipient?'Для '+d.recipient:t.title),text('p',d.sender?'От '+d.sender:'Кто-то хочет подарить тебе улыбку.'),makeButton('Открыть подарок',renderReveal));
@@ -158,19 +171,42 @@ function renderReveal(){
  if(!receivedGift&&music)reveal.append(musicControl(music.url).control);
  const photo=document.createElement('div');photo.className='photo-wrap';
  const gallery=receivedGift?[]:photos;
- const paint=()=>photo.replaceChildren(artwork(d.template,gallery[photoIndex]?.url));
- paint();reveal.append(photo);
+ const paint=(direction=0)=>{
+  quickPhotoMotion?.progress(1);
+  const image=artwork(d.template,gallery[photoIndex]?.url);
+  photo.replaceChildren(image);
+  const animate=()=>{
+   if(quickMotionPreference.matches||!image.isConnected||$('preview').hidden||!image.naturalWidth)return;
+   quickPhotoMotion=revealPhoto(motionTimeline(),image,direction).play();
+  };
+  if(image.complete)animate();
+  else image.addEventListener('load',animate,{once:true});
+ };
+ reveal.append(photo);
  if(gallery.length>1){
   const controls=document.createElement('div');controls.className='gallery-controls';
   const position=text('span',(photoIndex+1)+' / '+gallery.length);
-  const shift=direction=>{photoIndex=(photoIndex+direction+gallery.length)%gallery.length;position.textContent=(photoIndex+1)+' / '+gallery.length;paint()};
+  const shift=direction=>{
+   photoIndex=(photoIndex+direction+gallery.length)%gallery.length;
+   position.textContent=(photoIndex+1)+' / '+gallery.length;
+   paint(direction);
+  };
   const previous=makeButton('‹',()=>shift(-1)),next=makeButton('›',()=>shift(1));
   previous.setAttribute('aria-label','Предыдущая фотография');next.setAttribute('aria-label','Следующая фотография');
   controls.append(previous,position,next);reveal.append(controls);
  }
- reveal.append(text('p',d.message||t.defaultMessage,'gift-message'));
+ const message=text('p',d.message||t.defaultMessage,'gift-message');
+ reveal.append(message);
  if(d.sender)reveal.append(text('p','С теплом, '+d.sender,'gift-from'));
  $('gift-stage').replaceChildren(reveal);
+ paint();
+ if(!quickMotionPreference.matches){
+  if(d.template==='winter')motionEffect(reveal,'snow');
+  if(d.template==='birthday')motionEffect(reveal,'confetti');
+  const style={love:'paper',winter:'thaw',birthday:'box'};
+  quickMessageMotion=revealDetail(motionTimeline(),message,style[d.template]).play();
+ }
+ focusHeading(reveal.querySelector('h2'));
 }
 function openShare(){
  const url=new URL(location.href);url.hash='gift='+encodeGift(draft);

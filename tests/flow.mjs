@@ -25,6 +25,7 @@ try {
  await page.getByRole('button',{name:'Предпросмотр'}).tap();
  await page.getByRole('button',{name:'Открыть подарок'}).tap();
  await page.locator('#gift-stage').getByText('Счастья и тепла!',{exact:true}).waitFor();
+ await page.locator('#gift-stage .story-particles-snow').waitFor({state:'attached'});
  await page.getByRole('button',{name:'Демо-ссылка'}).tap();
  await assertFitsMobileWidth(page,'Share controls');
  const url=await page.locator('#share-url').inputValue();
@@ -35,12 +36,18 @@ try {
 
  await page.locator('#back-edit').click();
  await page.locator('#message').fill('Новый черновик');
- await page.locator('#photos').setInputFiles('site/assets/occasions.webp');
+ await page.locator('#photos').setInputFiles(['site/assets/occasions.webp','site/assets/art/quick-winter.webp']);
  await page.locator('#music').setInputFiles({
   name:'preview.wav',
   mimeType:'audio/wav',
   buffer:Buffer.from('UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQIAAACAgA==','base64'),
  });
+ await page.getByRole('button',{name:'Предпросмотр'}).tap();
+ await page.getByRole('button',{name:'Открыть подарок'}).tap();
+ await page.getByRole('button',{name:'Следующая фотография'}).tap();
+ assert.equal(await page.locator('#gift-stage .gallery-controls span').textContent(),'2 / 2');
+ await page.locator('#gift-stage .photo-wrap img').evaluate(image=>image.decode());
+ await assertFitsMobileWidth(page,'Quick slideshow');
  await page.goto(url);
  await page.getByRole('button',{name:'Открыть подарок'}).click();
  await page.locator('#gift-stage').getByText('Счастья и тепла!',{exact:true}).waitFor();
@@ -50,7 +57,7 @@ try {
  await page.locator('#start').click();
  await page.locator('[data-select="winter"]').click();
  assert.equal(await page.locator('#message').inputValue(),'Новый черновик');
- assert.equal(await page.locator('#photo-list img').count(),1);
+ assert.equal(await page.locator('#photo-list img').count(),2);
  assert.match(await page.locator('#music-name').textContent(),/preview\.wav/);
 
  await page.goto('http://127.0.0.1:8019');

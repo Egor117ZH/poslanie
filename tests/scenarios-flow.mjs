@@ -94,11 +94,14 @@ async function playDemo(page,id) {
   await player.waitFor();
   await horizontalFit(page,id+' cover');
   const replay=footer.getByRole('button',{name:/Посмотреть снова|Зажечь свечи снова/});
+  const outgoing=stage.locator('.story-scene-outgoing');
   for(let i=0;i<15 && !(await replay.count());i++) {
     if(await stage.locator('.story-reveal-button').count()) {
       const cards=stage.locator('.story-reveal-button');
       const first=cards.first();
       await first.tap();
+      if(id==='birthday-boxes')assert.equal(await stage.locator('.story-open-boxes').count(),1);
+      if(id==='birthday-hero')assert.equal(await stage.locator('.story-open-awards').count(),1);
       await stage.getByRole('button',{name:'Закрыть карточку'}).tap();
       await first.tap();
       assert.match(await stage.getByRole('status').textContent(),/Открыто 1 из/);
@@ -119,6 +122,7 @@ async function playDemo(page,id) {
     if(await candles.count()) {
       await stage.getByRole('button',{name:'Задуть свечу 1',exact:true}).tap();
       assert.equal(await stage.getByRole('button',{name:'Погашена свеча 1',exact:true}).count(),1);
+      assert.equal(await stage.locator('.story-candle-smoke').evaluate(el=>getComputedStyle(el).animationName),'story-smoke');
       await candles.focus();
       await page.keyboard.press('Enter');
       await stage.locator('.story-wishes').waitFor();
@@ -140,6 +144,7 @@ async function playDemo(page,id) {
       await stage.getByRole('button',{name:'Повторить эффект'}).tap();
       await scratch.tap();
       await stage.locator('.story-wishes').waitFor();
+      assert.equal(await stage.locator('.story-window-open').evaluate(el=>getComputedStyle(el,'::after').animationName),'story-thaw');
     }
     const wrong=stage.getByRole('button',{name:'Торт',exact:true});
     if(await wrong.count()) {
@@ -155,13 +160,18 @@ async function playDemo(page,id) {
       await stage.getByText('Демонстрация отсчёта',{exact:true}).waitFor();
       await timer.tap();
       await stage.getByText('Можно открыть послание',{exact:true}).waitFor();
+      assert.equal(await stage.locator('.story-timer-ready').count(),1);
     }
     if(id==='universal-invite' && await stage.locator('.story-ticket').count()) {
       await stage.getByRole('heading',{name:'Вечерняя прогулка'}).waitFor();
       assert.equal(await stage.getByRole('button',{name:'Добавить в календарь'}).count(),0);
     }
     await horizontalFit(page,id+' scene '+String(i));
+    const previous=await stage.locator('.story-scene-view:not(.story-scene-outgoing)').elementHandle();
     await footer.locator('.story-accent').tap();
+    await page.waitForFunction(view=>!view.isConnected||view.inert,previous);
+    await previous.dispose();
+    await outgoing.waitFor({state:'detached'});
   }
   await replay.waitFor();
   await stage.locator('.story-finale').waitFor();
@@ -275,6 +285,7 @@ try {
   await page.setViewportSize({width:375,height:812});
   await page.locator('[data-scenario="love-film"]').tap();
   await page.getByRole('button',{name:'Создать такой',exact:true}).waitFor();
+  await page.emulateMedia({reducedMotion:'no-preference'});
   for(const id of Object.keys(SCENARIOS)) {
     await playDemo(page,id);
     const workspace=page.locator('#stories');
@@ -284,6 +295,7 @@ try {
     assert.equal(await workspace.locator('.story-editor-scene').count(),SCENARIOS[id].scenes.length);
     console.log('PASS demo and editor '+id);
   }
+  await page.emulateMedia({reducedMotion:'reduce'});
   await testEditor(page);
   console.log('PASS restore order, local photo, file validation, duplicate, delete and full preview');
   await checkMobileMotion();
