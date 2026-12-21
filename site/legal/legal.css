@@ -1,0 +1,84 @@
+.legal-footer {
+  display: none;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  padding-block: 28px 40px;
+  border-top: 1px solid var(--line);
+}
+body:has(#landing:not([hidden]), #story-catalog:not([hidden])) > .legal-footer {
+  display: grid;
+}
+.legal-footer nav, .legal-related { display: block; }
+.legal-footer h2 {
+  margin: 0 0 8px;
+  font: 650 16px/1.4 var(--sans);
+  letter-spacing: normal;
+}
+.legal-footer ul, .legal-related ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.legal-footer a, .legal-related a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding-block: 4px;
+  color: var(--muted);
+}
+.legal-footer a:hover, .legal-related a:hover, .legal-related [aria-current] {
+  color: var(--rose);
+}
+.legal-prices {
+  padding-block: 28px 36px;
+  border-top: 1px solid var(--line);
+}
+.legal-prices h2 { font-size: clamp(26px, 5vw, 36px); }
+.legal-prices ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 0;
+  list-style: none;
+}
+.legal-prices li {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.legal-prices strong { color: var(--rose); }
+.legal-prices p, .legal-prices span { color: var(--muted); }
+.legal-page, .legal-related {
+  max-width: 760px;
+  overflow-wrap: anywhere;
+}
+.legal-page { padding-block: 36px; }
+.legal-page h1 {
+  margin: 0;
+  font: 400 clamp(31px, 6vw, 50px)/1.12 var(--serif);
+}
+.legal-page h2 {
+  margin-top: 28px;
+  font: 400 clamp(22px, 4vw, 29px)/1.2 var(--serif);
+}
+.legal-page p { margin-block: 12px; }
+.legal-page a, .legal-checkout a { text-decoration: underline; }
+.legal-draft {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--muted);
+  background: var(--panel);
+}
+.legal-related {
+  border-top: 1px solid var(--line);
+  padding-block: 16px 36px;
+}
+@media (max-width: 620px) {
+  .legal-footer, .legal-prices ul { grid-template-columns: minmax(0, 1fr); }
+  .legal-footer a, .legal-related a { min-height: 44px; }
+}

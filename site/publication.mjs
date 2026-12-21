@@ -183,7 +183,16 @@ export async function offerPublication(host,getContent) {
   const output=node('div');
   const settings=()=>({retentionDays:Number(days.input.value),linkHours:Number(linkDays.input.value)*HOURS_PER_DAY,
     downloads:downloads.input.checked,testOnly:synthetic.input.checked});
-  form.append(node('p','Пилот для вымышленных имён, текстов и изображений.','story-muted'),
+  const documents=node('p','Документы для ознакомления · ','story-muted legal-checkout');
+  for(const [path,label] of [['offer','Оферта'],['payment-refunds','Оплата и возврат'],['privacy','Политика обработки данных']]) {
+    if(documents.children.length)documents.append(' · ');
+    const link=node('a',label);
+    link.href='/legal/'+path+'.html';
+    link.target='_blank';
+    link.rel='noopener noreferrer';
+    documents.append(link);
+  }
+  form.append(node('p','Пилот для вымышленных имён, текстов и изображений.','story-muted'),documents,
     code.wrap,terms,node('p','Оба срока начинаются с публикации. Ссылка действует в пределах срока хранения.','story-muted publication-help'),
     downloads.wrap,synthetic.wrap,submitButton('Сохранить подарок в хранилище'),status);
   formResult(form,async()=>{
