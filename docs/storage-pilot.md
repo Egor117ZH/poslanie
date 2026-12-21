@@ -75,3 +75,20 @@ sudo systemd-run --pipe --wait --collect \
 - Автор задаёт, показывать ли получателю предусмотренный экспорт. Это управляет серверной выдачей архивов, но не мешает сохранить уже показанное изображение средствами браузера.
 
 Локальная интеграционная проверка: `node --test server/storage.test.mjs` после установки зависимостей. Она запускает API и тестовый S3-совместимый HTTP-стенд на loopback. Установите `POSLANIE_BROWSER_TEST=1` при наличии Playwright и Chromium, чтобы проверить автономный HTML в браузере с заблокированной сетью.
+
+## Резервное копирование SQLite
+
+На VPS таймер `poslanie-sqlite-backup.timer` запускает копирование ежедневно с 03:35 до 03:40 по Москве. Процесс создаёт согласованный SQLite-снимок через online backup API, сжимает его и сохраняет в приватном S3 под отдельным префиксом `poslanie/backups/sqlite/v1/`. Остаются семь последних дневных снимков. Очистка выполняется после успешной загрузки и проверки восстановленной базы.
+
+Проверка скачивает снимок из S3 и восстанавливает его во временный файл. Она сверяет контрольную сумму, проверяет целостность SQLite и наличие таблиц подарков, ссылок и тестовых заказов. При создании копии также сверяется число строк в этих таблицах. В рабочую базу тест восстановления ничего не записывает. Копия содержит индекс SQLite, а сценарии и медиа по-прежнему хранятся как отдельные объекты S3.
+
+```bash
+sudo systemctl list-timers --all poslanie-sqlite-backup.timer
+sudo journalctl -u poslanie-sqlite-backup.service -n 20 --no-pager
+sudo systemctl start poslanie-sqlite-backup.service
+sudo systemd-run --pipe --wait --collect \
+  -p EnvironmentFile=/etc/poslanie/storage.env \
+  /usr/local/bin/node /usr/local/lib/poslanie/backup-sqlite.mjs verify-latest
+```
+
+Для установки на новом VPS скопируйте скрипт из `deploy/backup-sqlite.mjs` в `/usr/local/lib/poslanie/`, а две единицы systemd из `deploy/` — в `/etc/systemd/system/`. Выполните `systemctl daemon-reload`, запустите пробное копирование и включите таймер командой `systemctl enable --now poslanie-sqlite-backup.timer`. Скопированные файлы принадлежат root. Снимок ограничен 16 МБ, чтобы исключить непредвиденный рост использования памяти и хранилища. При приближении к пределу пересмотрите размер и политику хранения.

@@ -1,0 +1,18 @@
+[Unit]
+Description=Back up and verify the POSLANIE SQLite database
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/poslanie/storage.env
+ExecStart=/usr/local/bin/node /usr/local/lib/poslanie/backup-sqlite.mjs backup
+UMask=0077
+TimeoutStartSec=4min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+ReadOnlyPaths=/var/lib/poslanie-storage
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=192M

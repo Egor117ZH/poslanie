@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily POSLANIE SQLite backup
+
+[Timer]
+OnCalendar=*-*-* 03:35:00 Europe/Moscow
+RandomizedDelaySec=5min
+Persistent=true
+Unit=poslanie-sqlite-backup.service
+
+[Install]
+WantedBy=timers.target
