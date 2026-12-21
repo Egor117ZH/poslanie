@@ -73,6 +73,7 @@ export function cleanGift(input,now,until) {
     musicAssetId:text(input.musicAssetId,60),motion:input.motion==='quiet'?'quiet':'normal',navigation:input.navigation==='free'?'free':'guided',
     structure:input.structure===true,scenes:[],
   };
+  if(Number.isFinite(input.musicVolume))draft.musicVolume=Math.min(1,Math.max(0,input.musicVolume));
   if(draft.musicAssetId && !validId(draft.musicAssetId))throw invalid();
   for(const scene of input.scenes) {
     if(!scene||!validId(scene.id)||!own(SCENES,scene.type))throw invalid();

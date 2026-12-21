@@ -15,12 +15,13 @@ export function button(text,action,className='story-button') {
   return element;
 }
 
-export function musicControl(src) {
+export function musicControl(src,volume=1) {
   const control=node('div','','story-music');
   const audio=node('audio');
   audio.controls=true;
   audio.preload='none';
   audio.src=src;
+  audio.volume=Number.isFinite(volume)?Math.min(1,Math.max(0,volume)):1;
   audio.setAttribute('aria-label','Музыка подарка');
   const status=node('p','','story-music-status');
   status.setAttribute('role','status');
@@ -69,8 +70,9 @@ const symbols={frame:'▧',ticket:'◇',book:'▤',flower:'✿',box:'🎁',lette
 const addText=(host,text,className='story-text')=>{if(text) host.append(node('p',text,className));};
 const count=(current,total)=>node('span',current+' / '+total,'story-count');
 
-function visual(host,content,assetUrl) {
-  if(!content.photo && !content.art && !content.caption) return;
+function visual(host,content,assetUrl,editing) {
+  const pick=editing?.photo(content);
+  if(!content.photo && !content.art && !content.caption && !pick) return;
   const figure=node('figure','','story-visual');
   const src=content.photo?assetUrl(content.photo):'';
   if(src) {
@@ -81,7 +83,17 @@ function visual(host,content,assetUrl) {
     figure.append(image);
   } else if(artSource(content.art)) figure.append(artTile(content.art));
   else if(content.photo) figure.append(node('p','Фотография недоступна','story-muted'));
-  if(content.caption) figure.append(node('figcaption',content.caption));
+  if(pick) {
+    const control=button(figure.childNodes.length?'':'Добавить фотографию',pick,'studio-inline-photo');
+    control.setAttribute('aria-label',content.photo?'Заменить фотографию в превью':'Добавить фотографию в превью');
+    control.append(...figure.childNodes);
+    figure.append(control);
+  }
+  if(content.caption||editing?.canText(content,'caption')) {
+    const caption=node('figcaption',content.caption);
+    editing?.text(caption,content,'caption');
+    figure.append(caption);
+  }
   if(figure.childNodes.length) host.append(figure);
 }
 
@@ -152,22 +164,23 @@ function externalLink(label,value) {
   return link;
 }
 
-export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId='',onExit=()=>{},onComplete=()=>{},exitLabel='',contextLabel='',openedGift=false}={}) {
-  const scenes=draft.scenes.filter(s=>!s.hidden && (!openedGift || s.type!=='countdown')).filter(s=>!sceneId || s.id===sceneId);
+export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId='',onExit=()=>{},onComplete=()=>{},exitLabel='',contextLabel='',openedGift=false,editing=null}={}) {
+  const scenes=draft.scenes.filter(s=>(!s.hidden||editing) && (!openedGift || s.type!=='countdown')).filter(s=>!sceneId || s.id===sceneId);
   let index=0;
   let timer=0;
-  const progress=new Map();
+  const progress=editing?.progress??new Map();
   const shell=node('article','','story-player');
   const theme=THEMES.some(([id])=>id===draft.theme)?draft.theme:'ember';
   shell.classList.add('story-theme-'+theme);
-  if(draft.motion==='quiet' || (navigator.deviceMemory && navigator.deviceMemory<=2)) shell.classList.add('story-no-motion');
+  if(editing||draft.motion==='quiet' || (navigator.deviceMemory && navigator.deviceMemory<=2)) shell.classList.add('story-no-motion');
   const bar=node('div','','story-player-bar');
   bar.append(button(exitLabel||(demo?'← К шаблону':'← К редактору'),onExit),node('span',contextLabel||(demo?'Готовое демо':'Локальный предпросмотр'),'story-muted'));
   const stage=node('section','','story-stage');
   const nav=node('div','','story-controls');
-  shell.append(bar,stage,nav);
-  const track=assetUrl(draft.musicAssetId);
-  const music=track?musicControl(track):null;
+  if(editing)shell.append(stage);
+  else shell.append(bar,stage,nav);
+  const track=editing?'':assetUrl(draft.musicAssetId);
+  const music=track?musicControl(track,draft.musicVolume):null;
   const audio=music?.audio;
   if(music)bar.append(music.control);
   host.replaceChildren(shell);
@@ -234,6 +247,8 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
     const state=progress.get(scene.id);
     const props=scene.props;
     const heading=node('h2',scene.type==='opening'?draft.title:scene.title,'story-stage-heading');
+    if(scene.type==='opening')editing?.text(heading,draft,'title');
+    else editing?.text(heading,scene,'title');
     heading.tabIndex=-1;
     const body=node('div','','story-stage-body story-scene-'+scene.type);
     if(scene.transition==='none') body.classList.add('story-no-motion');
@@ -242,6 +257,13 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
     stage.append(view);
     let next=true;
     let bypass='';
+    function textField(parent,data,key,className='story-text',tag='p') {
+      if(!data[key]&&!editing?.canText(data,key))return;
+      const el=node(tag,data[key],className);
+      editing?.text(el,data,key);
+      parent.append(el);
+    }
+    const photo=(parent,data)=>visual(parent,data,assetUrl,editing);
     const hasMotion=()=>canAnimate(scene)&&view.isConnected&&!view.inert;
     function playDetail(animation) {
       detailMotions.add(animation);
@@ -305,9 +327,9 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
       if(active) {
         const card=node('div','','story-inset story-open-card story-open-'+style);
         card.tabIndex=-1;
-        card.append(node('h3',active.title));
-        visual(card,active,assetUrl);
-        addText(card,active.text);
+        textField(card,active,'title','','h3');
+        photo(card,active);
+        textField(card,active,'text');
         card.append(button('Закрыть карточку',()=>{state.active=null;draw('[data-story-item="'+active.id+'"]');}));
         body.append(card);
         const detail={boxes:'box',awards:'award',tree:'ornament',room:'ornament'};
@@ -319,15 +341,17 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
 
     function riddle(items) {
       if(!items?.length) return;
+      state.step=Math.min(state.step,items.length-1);
       const item=items[state.step];
-      body.append(count(state.step+1,items.length),node('h3',item.question));
+      body.append(count(state.step+1,items.length));
+      textField(body,item.source||item,'question','','h3');
       if(state.finished) {
         const feedback=node('p','Ключ найден.','story-feedback');
         feedback.tabIndex=-1;
         body.append(feedback);
         reveal(feedback,'key');
-        addText(body,item.reward);
-        visual(body,item,assetUrl);
+        textField(body,item.source||item,'reward');
+        photo(body,item);
       } else {
         const answer=value=>{
           state.finished=matchesAnswer(item,value);
@@ -365,15 +389,18 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
     switch(scene.type) {
       case 'opening': {
         body.classList.add('story-opening','story-cover-'+props.style);
-        if(draft.recipient) addText(body,'Для '+draft.recipient,'story-dedication');
+        if(editing)textField(body,draft,'recipient','story-dedication');
+        else if(draft.recipient) addText(body,'Для '+draft.recipient,'story-dedication');
         if(props.style==='envelope') {
           body.append(envelopeArtwork(props.art));
-          if(props.photo)visual(body,props,assetUrl);
+          if(props.photo||editing)photo(body,props);
           else addText(body,props.caption,'story-muted');
-        } else showArtwork(body,props,assetUrl);
-        addText(body,props.text);
+        } else if(editing)photo(body,props);
+        else showArtwork(body,props,assetUrl);
+        textField(body,props,'text');
         if(props.createdOn) addText(body,'Создана '+props.createdOn.split('-').reverse().join('.'),'story-muted');
-        if(draft.sender) addText(body,'От '+draft.sender,'story-muted');
+        if(editing)textField(body,draft,'sender','story-muted');
+        else if(draft.sender) addText(body,'От '+draft.sender,'story-muted');
         break;
       }
       case 'chapter': {
@@ -382,15 +409,15 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
           const days=Math.round((Date.parse(today)-Date.parse(props.since))/86400000);
           if(Number.isFinite(days) && days>=0) addText(body,'Дней с первой встречи: '+days,'story-muted');
         }
-        pager(props.items,item=>{body.append(node('h3',item.title));visual(body,item,assetUrl);addText(body,item.text);});
+        pager(props.items,item=>{textField(body,item,'title','','h3');photo(body,item);textField(body,item,'text');});
         break;
       }
       case 'letter':
-        pager(props.items,item=>{addText(body,item.text,'story-text story-letter');visual(body,item,assetUrl);});
+        pager(props.items,item=>{textField(body,item,'text','story-text story-letter');photo(body,item);});
         reveal(body.querySelector('.story-letter'),props.tempo==='calm'?'calm':'paper');
         break;
       case 'gallery':
-        pager(props.items,item=>visual(body,item,assetUrl));
+        pager(props.items,item=>photo(body,item));
         break;
       case 'cards':
         revealItems(props.items,props.style);
@@ -435,7 +462,7 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
           const wishes=node('div','','story-wishes');
           wishes.tabIndex=-1;
           if(state.justFinished) { motionEffect(wishes,'confetti');state.justFinished=false; }
-          for(const item of props.items) addText(wishes,item.text);
+          for(const item of props.items) textField(wishes,item,'text');
           body.append(wishes);
           reveal([...wishes.querySelectorAll('.story-text')],'finale');
         }
@@ -444,11 +471,11 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
       case 'scratch': {
         const wrapper=node('div','','story-window story-theme-'+props.color);
         if(state.finished)wrapper.classList.add('story-window-open');
-        visual(wrapper,props,assetUrl);
+        photo(wrapper,props);
         body.append(wrapper);
         const openWindow=()=>{state.finished=true;draw('.story-wishes');};
         if(!state.finished) {
-          addText(body,props.text,'story-muted');
+          textField(body,props,'text','story-muted');
           const canvas=node('canvas');
           canvas.width=360;
           canvas.height=216;
@@ -459,7 +486,7 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
         } else {
           const wishes=node('div','','story-wishes');
           wishes.tabIndex=-1;
-          for(const item of props.items) addText(wishes,item.text);
+          for(const item of props.items) textField(wishes,item,'text');
           body.append(wishes,button('Повторить эффект',()=>{state.finished=false;draw();}));
           reveal([...wishes.querySelectorAll('.story-text')],'thaw');
         }
@@ -468,7 +495,7 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
       }
       case 'countdown': {
         addText(body,'Демонстрация отсчёта','story-muted');
-        addText(body,props.text);
+        textField(body,props,'text');
         const date=toUtc(props.localTime,props.timeZone);
         if(date) {
           addText(body,formatDateTime(date,props.timeZone)+' · '+props.timeZone);
@@ -497,12 +524,12 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
       }
       case 'invitation': {
         const ticket=node('section','','story-ticket');
-        ticket.append(node('h3',props.event));
+        textField(ticket,props,'event','','h3');
         const iso=toUtc(props.localTime,props.timeZone);
         const date=iso?formatDateTime(iso,props.timeZone):'';
         addText(ticket,date);
-        addText(ticket,props.place);
-        addText(ticket,props.text);
+        textField(ticket,props,'place');
+        textField(ticket,props,'text');
         const link=externalLink('Открыть ссылку события',props.link);
         if(link) ticket.append(link);
         const status=node('p','','story-muted');
@@ -518,11 +545,11 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
         break;
       }
       case 'finale': {
-        onComplete();
+        if(!editing)onComplete();
         body.classList.add('story-finale','story-effect-'+props.effect);
         if(draft.recipient) addText(body,draft.recipient,'story-dedication');
-        visual(body,props,assetUrl);
-        addText(body,props.text,'story-text story-letter');
+        photo(body,props);
+        textField(body,props,'text','story-text story-letter');
         if(draft.sender) addText(body,'С теплом, '+draft.sender,'story-muted');
         if(props.credits) {
           const credits=node('details','','story-credits');
@@ -537,15 +564,15 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
       }
       case 'custom': {
         body.classList.add('story-effect-'+props.effect);
-        if(props.layout==='gallery') pager(props.items,item=>visual(body,item,assetUrl));
-        else if(props.layout==='question') riddle([{...props,mode:'choice',skip:true}]);
+        if(props.layout==='gallery') pager(props.items,item=>photo(body,item));
+        else if(props.layout==='question') riddle([{...props,mode:'choice',skip:true,source:props}]);
         else if(props.layout==='hidden' && !state.finished) {
           body.append(button('Раскрыть карточку',()=>{state.finished=true;draw();},'story-button story-accent'));
           next=false;
           bypass='Пропустить сцену';
         } else {
-          if(props.layout==='photo') visual(body,props,assetUrl);
-          addText(body,props.text,'story-text story-letter');
+          if(props.layout==='photo') photo(body,props);
+          textField(body,props,'text','story-text story-letter');
           reveal(body.querySelector('.story-letter'),props.layout==='hidden'?'box':'paper');
           motionEffect(body,props.effect);
         }
@@ -576,7 +603,8 @@ export function mountStoryPlayer(host,draft,{assetUrl=()=>'',demo=false,sceneId=
       nav.append(button(label,replay,'story-button story-accent'));
     }
     const focus=selector?body.querySelector(selector):null;
-    (focus && !focus.disabled?focus:heading).focus({preventScroll:true});
+    if(focus&&!focus.disabled)focus.focus({preventScroll:true});
+    else if(!editing)heading.focus({preventScroll:true});
     if(scene.type!=='opening'||props.style==='envelope') {
       for(const image of body.querySelectorAll('.story-visual img')) {
         const animate=()=>{
